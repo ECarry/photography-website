@@ -2,6 +2,7 @@
 
 import BlurImage from "@/components/blur-image";
 import Footer from "@/components/footer";
+import { FramedPhoto } from "@/components/framed-photo";
 import VectorCombined from "@/components/vector-combined";
 import { keyToUrl } from "@/modules/s3/lib/key-to-url";
 import { useTRPC } from "@/trpc/client";
@@ -14,11 +15,6 @@ const galleryDateFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   timeZone: "UTC",
 });
-
-const galleryFrames = {
-  portrait: "/gallery-frames/black-matted-portrait.png",
-  landscape: "/gallery-frames/black-matted-landscape.png",
-};
 
 interface Props {
   citySetId: string;
@@ -112,29 +108,6 @@ export const CityView = ({ citySetId }: Props) => {
           {/* IMAGES  */}
           <div className="grid w-full grid-cols-2 gap-x-[1px] gap-y-6">
             {data.photos?.map((photo) => {
-              const aspectRatio =
-                photo.width > 0 && photo.height > 0
-                  ? photo.width / photo.height
-                  : 1;
-              const frameImage =
-                aspectRatio < 1
-                  ? galleryFrames.portrait
-                  : galleryFrames.landscape;
-              const photoWindow =
-                aspectRatio < 1
-                  ? {
-                      left: "22.25%",
-                      right: "22.25%",
-                      top: "8.25%",
-                      bottom: "8.125%",
-                    }
-                  : {
-                      left: "8.125%",
-                      right: "8.125%",
-                      top: "22.5%",
-                      bottom: "22.375%",
-                    };
-
               return (
                 <Link
                   href={`/p/${photo.id}`}
@@ -142,26 +115,15 @@ export const CityView = ({ citySetId }: Props) => {
                   aria-label={`View ${photo.title || "photo"}`}
                   className="group min-w-0"
                 >
-                  <div className="relative aspect-square w-full bg-muted">
-                    <div
-                      className="absolute overflow-hidden"
-                      style={photoWindow}
-                    >
-                      <BlurImage
-                        src={keyToUrl(photo.url)}
-                        alt={photo.title || `Photo from ${data.city}`}
-                        fill
-                        blurhash={photo.blurData || ""}
-                        className="object-cover"
-                        sizes="(max-width: 639px) 28vw, 18vw"
-                      />
-                    </div>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-contain bg-center bg-no-repeat"
-                      style={{ backgroundImage: `url("${frameImage}")` }}
-                    />
-                  </div>
+                  <FramedPhoto
+                    src={photo.url}
+                    alt={photo.title || `Photo from ${data.city}`}
+                    blurhash={photo.blurData || ""}
+                    width={photo.width}
+                    height={photo.height}
+                    sizes="(max-width: 639px) 28vw, 18vw"
+                    className="bg-muted"
+                  />
                   <div className="mx-auto mt-1.5 max-w-[220px] px-1 text-center">
                     <p className="line-clamp-1 text-xs font-medium text-[#292929] dark:text-[#FAFAFA]">
                       {photo.title || "Untitled photograph"}

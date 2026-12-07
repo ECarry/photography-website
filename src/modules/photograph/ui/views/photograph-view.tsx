@@ -1,10 +1,9 @@
 "use client";
 
-import BlurImage from "@/components/blur-image";
+import { FramedPhoto } from "@/components/framed-photo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { PhotoPreviewCard } from "@/modules/photos/ui/components/photo-preview-card";
-import { keyToUrl } from "@/modules/s3/lib/key-to-url";
+import { formatExposureTime } from "@/modules/photos/lib/utils";
 import { useTRPC } from "@/trpc/client";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
@@ -20,15 +19,46 @@ export const PhotographView = ({ id }: PhotographViewProps) => {
   const { data } = useSuspenseQuery(
     trpc.home.getPhotoById.queryOptions({ id }),
   );
-
-  const imageInfo = {
-    width: data.width,
-    height: data.height,
-    blurhash: data.blurData,
-  };
+  const isPortrait =
+    data.width > 0 && data.height > 0 && data.width / data.height < 1;
+  const camera = [data.make, data.model].filter(Boolean).join(" ");
+  const parameters = [
+    {
+      label: "Captured",
+      value: data.dateTimeOriginal
+        ? new Date(data.dateTimeOriginal).toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : null,
+    },
+    {
+      label: "Dimensions",
+      value:
+        data.width > 0 && data.height > 0
+          ? `${data.width} × ${data.height} px`
+          : null,
+    },
+    { label: "Camera", value: camera || null },
+    { label: "Lens", value: data.lensModel || null },
+    {
+      label: "Focal length",
+      value: data.focalLength35mm ? `${data.focalLength35mm} mm` : null,
+    },
+    {
+      label: "Aperture",
+      value: data.fNumber ? `f/${data.fNumber}` : null,
+    },
+    {
+      label: "Shutter speed",
+      value: formatExposureTime(data.exposureTime ?? undefined) || null,
+    },
+    { label: "ISO", value: data.iso ? String(data.iso) : null },
+  ].filter((parameter) => parameter.value);
 
   return (
-    <div className="h-screen flex justify-center items-center relative overflow-hidden">
+    <main className="relative flex h-dvh flex-col overflow-hidden bg-[#f5f5f5] md:flex-row">
       <div className="absolute top-4 left-4 z-10">
         <Button
           type="button"
@@ -48,73 +78,72 @@ export const PhotographView = ({ id }: PhotographViewProps) => {
         </Button>
       </div>
 
-      <div className="absolute inset-0 -z-10">
-        <BlurImage
-          src={keyToUrl(data.url)}
-          alt={data.title || "Photo background"}
-          fill
-          sizes="100vw"
-          blurhash={data.blurData}
-          className="object-cover blur-lg scale-110"
+      <section className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        <FramedPhoto
+          src={data.url}
+          alt={data.title || "Framed photo"}
+          blurhash={data.blurData || ""}
+          width={data.width}
+          height={data.height}
+          sizes="(min-width: 768px) 70vw, 100vw"
+          frameStyle="houseofspoils"
+          className={`shrink-0 ${
+            isPortrait
+              ? "w-[min(130vw,120dvh)]"
+              : "w-[min(105vw,140dvh)]"
+          }`}
         />
-        <div className="absolute inset-0 bg-background/20" />
-      </div>
+      </section>
 
-      <PhotoPreviewCard
-        url={data.url}
-        title={data.title}
-        imageInfo={imageInfo}
-        make={data.make}
-        model={data.model}
-        lensModel={data.lensModel}
-        focalLength35mm={data.focalLength35mm}
-        fNumber={data.fNumber}
-        exposureTime={data.exposureTime}
-        iso={data?.iso}
-        dateTimeOriginal={
-          data?.dateTimeOriginal ? data.dateTimeOriginal.toString() : undefined
-        }
-      />
-    </div>
+      <aside className="max-h-[38dvh] shrink-0 overflow-y-auto border-t border-black/10 px-6 py-5 md:h-dvh md:max-h-none md:w-[320px] md:border-l md:border-t-0 md:px-8 md:py-12">
+        <div className="mx-auto max-w-lg md:mx-0">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-black/45">
+            Photo details
+          </p>
+          <h1 className="mt-2 text-lg font-medium leading-snug tracking-tight text-[#202020]">
+            {data.title || "Untitled photograph"}
+          </h1>
+          <dl className="mt-5 divide-y divide-black/10 border-y border-black/10">
+            {parameters.map(({ label, value }) => (
+              <div
+                key={label}
+                className="flex items-start justify-between gap-4 py-3"
+              >
+                <dt className="shrink-0 text-xs text-black/50">{label}</dt>
+                <dd className="text-right text-xs leading-relaxed text-[#202020]">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </aside>
+    </main>
   );
 };
 
 export const LoadingState = () => {
-  const aspectRatio = 3 / 2;
-  const containerWidth = `min(65vh * ${aspectRatio}, 90vw)`;
-
   return (
-    <div className="h-screen flex justify-center items-center relative overflow-hidden bg-background">
-      <div className="absolute inset-0 -z-10">
-        <div className="absolute inset-0 bg-muted blur-2xl scale-110" />
-        <div className="absolute inset-0 bg-background/40" />
-      </div>
-
-      <div className="flex justify-center pb-14 w-full">
-        <div
-          className="bg-background relative shadow-2xl rounded-lg w-full border"
-          style={{
-            maxWidth: containerWidth,
-            aspectRatio: aspectRatio,
-            maxHeight: "65dvh",
-          }}
-        >
-          <Skeleton className="w-full h-full rounded-lg" />
-
-          <div className="absolute -bottom-12 left-0 px-6 py-3 w-full bg-background flex justify-between items-center select-none shadow-md rounded-b-lg border-t">
-            <div className="flex flex-col text-center gap-2">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-40" />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Skeleton className="h-8 w-8 rounded-full" />
-              <div className="hidden sm:flex flex-col gap-2">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-3 w-28" />
-              </div>
-            </div>
-          </div>
+    <div className="relative flex h-dvh items-center justify-center overflow-hidden bg-[#f5f5f5]">
+      <div className="w-[min(100vw,100dvh)]">
+        <div className="relative aspect-square w-full">
+          <Skeleton
+            className="absolute"
+            style={{
+              left: "29.13%",
+              right: "29.47%",
+              top: "35.93%",
+              bottom: "36.47%",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-contain bg-center bg-no-repeat"
+            style={{
+              backgroundImage:
+                'url("/gallery-frames/houseofspoils-horizontal-black-border.png")',
+            }}
+          />
         </div>
       </div>
     </div>

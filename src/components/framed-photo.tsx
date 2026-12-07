@@ -11,7 +11,52 @@ interface FramedPhotoProps {
   width?: number;
   height?: number;
   className?: string;
+  sizes?: string;
+  frameStyle?: "gallery" | "houseofspoils";
 }
+
+const frameStyles = {
+  gallery: {
+    portrait: {
+      src: "/gallery-frames/black-matted-portrait.png",
+      photoWindow: {
+        left: "22.25%",
+        right: "22.25%",
+        top: "8.25%",
+        bottom: "8.125%",
+      },
+    },
+    landscape: {
+      src: "/gallery-frames/black-matted-landscape.png",
+      photoWindow: {
+        left: "8.125%",
+        right: "8.125%",
+        top: "22.5%",
+        bottom: "22.375%",
+      },
+    },
+  },
+  houseofspoils: {
+    portrait: {
+      src: "/gallery-frames/houseofspoils-vertical-black-border.png",
+      photoWindow: {
+        left: "35.93%",
+        right: "36.47%",
+        top: "29.13%",
+        bottom: "29.47%",
+      },
+    },
+    landscape: {
+      src: "/gallery-frames/houseofspoils-horizontal-black-border.png",
+      photoWindow: {
+        left: "29.13%",
+        right: "29.47%",
+        top: "35.93%",
+        bottom: "36.47%",
+      },
+    },
+  },
+};
 
 export function FramedPhoto({
   src,
@@ -20,33 +65,36 @@ export function FramedPhoto({
   width,
   height,
   className,
+  sizes = "100vw",
+  frameStyle = "gallery",
 }: FramedPhotoProps) {
+  const aspectRatio =
+    width && height && width > 0 && height > 0 ? width / height : 1;
+  const orientation = aspectRatio < 1 ? "portrait" : "landscape";
+  const frame = frameStyles[frameStyle][orientation];
+
   return (
-    <div className="relative inline-block shadow-[10px_10px_8px_rgba(0,0,0,0.65)]">
-      <div className="relative box-border border-10 border-neutral-700 bg-neutral-700">
-        <div
-          className={cn(
-            "relative bg-white p-4",
-            "shadow-[inset_0_0_18px_rgba(0,0,0,0.16)]",
-            "before:pointer-events-none before:absolute before:content-['']",
-            "before:inset-x-0 before:top-0 before:h-3 before:bg-linear-to-b before:from-black/25 before:via-black/25 before:to-transparent",
-            "after:pointer-events-none after:absolute after:content-['']",
-            "after:inset-y-0 after:left-0 after:w-3 after:bg-linear-to-r after:from-black/25 after:via-black/25 after:to-transparent"
-          )}
-        >
-          <BlurImage
-            src={keyToUrl(src)}
-            alt={alt}
-            blurhash={blurhash}
-            className={cn(
-              "block w-full h-auto max-h-[60vh] object-cover border border-neutral-200",
-              className
-            )}
-            width={width}
-            height={height}
-          />
-        </div>
+    <div
+      className={cn(
+        "relative isolate aspect-square w-full bg-[#f5f5f5]",
+        className,
+      )}
+    >
+      <div className="absolute overflow-hidden" style={frame.photoWindow}>
+        <BlurImage
+          src={keyToUrl(src)}
+          alt={alt}
+          blurhash={blurhash}
+          fill
+          sizes={sizes}
+          className="object-cover"
+        />
       </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-contain bg-center bg-no-repeat"
+        style={{ backgroundImage: `url("${frame.src}")` }}
+      />
     </div>
   );
 }
