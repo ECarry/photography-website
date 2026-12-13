@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { DEFAULT_PAGE } from "@/constants";
 import { useModal } from "@/hooks/use-modal";
-import { usePhotosFilters } from "../../hooks/use-photos-filters";
+import { hasPhotoFilters, usePhotosFilters } from "../../hooks/use-photos-filters";
 import { PhotosSearchFilter } from "./photos-search-filter";
 import { cn } from "@/lib/utils";
 
@@ -28,25 +28,8 @@ export function PhotosListHeader() {
   const modal = useModal();
   const [filters, setFilters] = usePhotosFilters();
 
-  const hasModifiedFilters =
-    Boolean(filters.search) ||
-    Boolean(filters.city) ||
-    filters.visibility !== "all" ||
-    filters.favorite !== "all" ||
-    filters.orderBy !== "desc";
-
   const updateFilter = (values: Partial<typeof filters>) =>
     setFilters({ ...values, page: DEFAULT_PAGE });
-
-  const clearFilters = () =>
-    setFilters({
-      search: "",
-      city: "",
-      visibility: "all",
-      favorite: "all",
-      orderBy: "desc",
-      page: DEFAULT_PAGE,
-    });
 
   return (
     <header className="mx-auto flex w-full max-w-[1400px] flex-col px-4 py-7 md:px-6 md:py-8 xl:px-8">
@@ -173,12 +156,12 @@ export function PhotosListHeader() {
             </SelectContent>
           </Select>
 
-          {hasModifiedFilters && (
+          {hasPhotoFilters(filters) && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={clearFilters}
+              onClick={() => setFilters(null)}
               className="col-span-2 h-9 justify-center rounded-md px-3 text-xs text-[#4D4D4D] hover:bg-[#EBEBEB] hover:text-[#171717] dark:text-[#B3B3B3] dark:hover:bg-[#262626] dark:hover:text-[#FAFAFA] sm:ml-auto sm:w-auto"
             >
               <X className="size-4" />

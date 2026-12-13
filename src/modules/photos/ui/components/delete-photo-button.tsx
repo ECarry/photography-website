@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { useTRPC } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useConfirm } from "@/hooks/use-confirm";
+import { useRefreshPhotoQueries } from "../../hooks/use-refresh-photo-queries";
 
 interface DeletePhotoButtonProps {
   photoId: string;
@@ -17,35 +18,31 @@ export function DeletePhotoButton({
   photoTitle,
 }: DeletePhotoButtonProps) {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
+  const refresh = useRefreshPhotoQueries();
 
   const [ConfirmDialog, confirm] = useConfirm(
     "Delete Photo",
     `Are you sure you want to delete "${photoTitle}"? This action cannot be undone. The photo will be permanently deleted.`
   );
 
-  const deletePhoto = useMutation(trpc.photos.remove.mutationOptions());
+  const deletePhoto = useMutation(
+    trpc.photos.remove.mutationOptions({
+      onSuccess: async () => {
+        await refresh();
+        toast.success("Photo deleted successfully");
+      },
+      onError: (error) => {
+        toast.error(error.message || "Failed to delete photo");
+      },
+    }),
+  );
 
   const handleDelete = async () => {
     const ok = await confirm();
 
     if (!ok) return;
 
-    deletePhoto.mutate(
-      { id: photoId },
-      {
-        onSuccess: async () => {
-          // Invalidate queries to refetch photos list
-          await queryClient.invalidateQueries(
-            trpc.photos.getMany.queryOptions({})
-          );
-          toast.success("Photo deleted successfully");
-        },
-        onError: (error) => {
-          toast.error(error.message || "Failed to delete photo");
-        },
-      }
-    );
+    deletePhoto.mutate({ id: photoId });
   };
 
   return (
@@ -53,6 +50,7 @@ export function DeletePhotoButton({
       <ConfirmDialog />
       <Button
         variant="ghost"
+        disabled={deletePhoto.isPending}
         size="icon"
         onClick={(e) => {
           e.stopPropagation();

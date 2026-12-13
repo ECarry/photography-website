@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTRPC } from "@/trpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useRefreshPhotoQueries } from "../../hooks/use-refresh-photo-queries";
 
 interface FavoriteToggleProps {
   photoId: string;
@@ -16,9 +17,11 @@ interface FavoriteToggleProps {
 export function FavoriteToggle({ photoId, initialValue }: FavoriteToggleProps) {
   const [isFavorite, setIsFavorite] = useState(initialValue);
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
+  const refresh = useRefreshPhotoQueries();
 
-  const updatePhoto = useMutation(trpc.photos.update.mutationOptions());
+  const updatePhoto = useMutation(
+    trpc.photos.update.mutationOptions({ onSuccess: refresh }),
+  );
 
   const handleToggle = async (e: React.MouseEvent) => {
     e.stopPropagation(); // Prevent row click if table has row click handler
@@ -34,12 +37,6 @@ export function FavoriteToggle({ photoId, initialValue }: FavoriteToggleProps) {
         isFavorite: newValue,
       },
       {
-        onSuccess: async () => {
-          // Invalidate queries to refetch photos list
-          await queryClient.invalidateQueries(
-            trpc.photos.getMany.queryOptions({})
-          );
-        },
         onError: (error) => {
           // Revert on error
           setIsFavorite(!newValue);
