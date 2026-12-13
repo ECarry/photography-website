@@ -15,3 +15,5 @@ export const postFormSchema = z.object({
   tags: z.array(z.string()),
   description: z.string().optional(),
 });
+
+export type PostFormValues = z.infer<typeof postFormSchema>;
