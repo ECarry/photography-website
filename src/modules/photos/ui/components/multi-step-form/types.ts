@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cameraSchema } from "@/modules/photos/lib/camera-fields";
 import { TExifData, TImageInfo } from "@/modules/photos/lib/utils";
 
 // ============================================================================
@@ -22,16 +23,7 @@ export const secondStepSchema = z.object({
   gpsAltitude: z.number().optional(),
   dateTimeOriginal: z.date().optional(),
   isFavorite: z.boolean().default(false),
-  // Camera parameters
-  make: z.string().optional(),
-  model: z.string().optional(),
-  lensModel: z.string().optional(),
-  focalLength: z.number().optional(),
-  focalLength35mm: z.number().optional(),
-  fNumber: z.number().optional(),
-  iso: z.number().optional(),
-  exposureTime: z.number().optional(),
-  exposureCompensation: z.number().optional(),
+  ...cameraSchema.shape,
 });
 
 export type SecondStepData = z.infer<typeof secondStepSchema>;

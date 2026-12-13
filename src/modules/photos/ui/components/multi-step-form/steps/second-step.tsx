@@ -14,10 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { ApertureSelector } from "../../aperture-selector";
-import { ShutterSpeedSelector } from "../../shutter-speed-selector";
-import { ISOSelector } from "../../iso-selector";
-import { ExposureCompensationSelector } from "../../exposure-compensation-selector";
+import { cameraDefaults } from "@/modules/photos/lib/camera-fields";
+import { CameraFields } from "../../shared/camera-fields";
 import { secondStepSchema, SecondStepData, MetadataStepProps } from "../types";
 
 export function SecondStep({
@@ -38,15 +36,7 @@ export function SecondStep({
       description: initialData?.description || "",
       visibility: initialData?.visibility || "private",
       isFavorite: initialData?.isFavorite || false,
-      make: initialData?.make,
-      model: initialData?.model,
-      lensModel: initialData?.lensModel,
-      focalLength: initialData?.focalLength,
-      focalLength35mm: initialData?.focalLength35mm,
-      fNumber: initialData?.fNumber,
-      iso: initialData?.iso,
-      exposureTime: initialData?.exposureTime,
-      exposureCompensation: initialData?.exposureCompensation,
+      ...cameraDefaults(initialData),
       latitude: initialData?.latitude,
       longitude: initialData?.longitude,
     },
@@ -138,176 +128,7 @@ export function SecondStep({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 @sm:grid-cols-2">
-                <h4 className="col-span-full text-xs font-semibold tracking-wide text-muted-foreground">Camera & lens</h4>
-                <FormField
-                  control={form.control}
-                  name="make"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Camera Make</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="e.g., Canon" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="model"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Camera Model</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="e.g., EOS R5" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <FormField
-                control={form.control}
-                name="lensModel"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Lens Model</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="e.g., RF 24-70mm f/2.8L" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="grid grid-cols-1 gap-4 border-t pt-5 @sm:grid-cols-2">
-                <h4 className="col-span-full text-xs font-semibold tracking-wide text-muted-foreground">Focal length</h4>
-                <FormField
-                  control={form.control}
-                  name="focalLength"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Focal Length (mm)</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type="number"
-                          step="0.1"
-                          placeholder="50"
-                          value={field.value ?? ""}
-                          onChange={(e) => {
-                            const val = e.target.value
-                              ? parseFloat(e.target.value)
-                              : undefined;
-                            field.onChange(val);
-                          }}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="focalLength35mm"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>35mm Equivalent (mm)</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type="number"
-                          step="0.1"
-                          placeholder="50"
-                          value={field.value ?? ""}
-                          onChange={(e) => {
-                            const val = e.target.value
-                              ? parseFloat(e.target.value)
-                              : undefined;
-                            field.onChange(val);
-                          }}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 items-start gap-4 border-t pt-5 @sm:grid-cols-2 @3xl:grid-cols-4">
-                <h4 className="col-span-full text-xs font-semibold tracking-wide text-muted-foreground">Exposure settings</h4>
-                <FormField
-                  control={form.control}
-                  name="fNumber"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Aperture</FormLabel>
-                      <FormControl>
-                        <ApertureSelector
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="exposureTime"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Shutter Speed</FormLabel>
-                      <FormControl>
-                        <ShutterSpeedSelector
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="iso"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>ISO</FormLabel>
-                      <FormControl>
-                        <ISOSelector
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="exposureCompensation"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Compensation (EV)</FormLabel>
-                      <FormControl>
-                        <ExposureCompensationSelector
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+              <CameraFields variant="upload" />
             </div>
           </div>
         </div>
