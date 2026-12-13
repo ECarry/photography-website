@@ -8,17 +8,9 @@ import {
   ImagePlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import BlurImage from "@/components/blur-image";
-import { keyToUrl } from "@/modules/s3/lib/key-to-url";
-import type { CityGetOne } from "../../types";
+import { FramedPhoto } from "@/components/framed-photo";
+import type { CityPhoto } from "../../types";
 import { formatPhotoDate } from "@/modules/cities/format-photo-date";
-
-type CityPhoto = NonNullable<CityGetOne>["photos"][number];
-
-const galleryFrames = {
-  portrait: "/gallery-frames/black-matted-portrait.png",
-  landscape: "/gallery-frames/black-matted-landscape.png",
-};
 
 interface CityPhotoCardProps {
   photo: CityPhoto;
@@ -42,27 +34,6 @@ export function CityPhotoCard({
   onToggleFavorite,
 }: CityPhotoCardProps) {
   const isPublicPhoto = photo.visibility === "public";
-  const aspectRatio =
-    photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 1;
-  const frameImage =
-    aspectRatio < 1
-      ? galleryFrames.portrait
-      : galleryFrames.landscape;
-  const isPortrait = aspectRatio < 1;
-  const photoWindow =
-    isPortrait
-      ? {
-          left: "22.25%",
-          right: "22.25%",
-          top: "8.25%",
-          bottom: "8.125%",
-        }
-      : {
-          left: "8.125%",
-          right: "8.125%",
-          top: "22.5%",
-          bottom: "22.375%",
-        };
   const coverLabel = isCoverPhoto
     ? isPublicPhoto
       ? "Current public cover photo"
@@ -80,23 +51,15 @@ export function CityPhotoCard({
   return (
     <article className="group min-w-0">
       <div className="relative aspect-[4/5] w-full bg-muted">
-        <div className="absolute left-1/2 top-1/2 aspect-square w-[94%] -translate-x-1/2 -translate-y-1/2">
-          <div className="absolute overflow-hidden" style={photoWindow}>
-            <BlurImage
-              src={keyToUrl(photo.url)}
-              alt={photo.title || `${city} photo`}
-              blurhash={photo.blurData}
-              fill
-              className="object-cover"
-              sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
-            />
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-contain bg-center bg-no-repeat"
-            style={{ backgroundImage: `url("${frameImage}")` }}
-          />
-        </div>
+        <FramedPhoto
+          src={photo.url}
+          alt={photo.title || `${city} photo`}
+          blurhash={photo.blurData}
+          width={photo.width}
+          height={photo.height}
+          className="absolute left-1/2 top-1/2 w-[94%] -translate-x-1/2 -translate-y-1/2 bg-transparent"
+          sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+        />
 
         <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5">
           <Button

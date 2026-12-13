@@ -6,3 +6,5 @@ export type CityGetMany = inferRouterOutputs<
 >["city"]["getMany"];
 
 export type CityGetOne = inferRouterOutputs<typeof appRouter>["city"]["getOne"];
+export type CityDetail = NonNullable<CityGetOne>;
+export type CityPhoto = CityDetail["photos"][number];
