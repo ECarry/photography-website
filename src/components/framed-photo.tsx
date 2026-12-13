@@ -5,6 +5,7 @@ import BlurImage from "./blur-image";
 import { keyToUrl } from "@/modules/s3/lib/key-to-url";
 
 interface FramedPhotoProps {
+  children?: React.ReactNode;
   src: string;
   alt?: string;
   blurhash: string;
@@ -59,6 +60,7 @@ const frameStyles = {
 };
 
 export function FramedPhoto({
+  children,
   src,
   alt = "Framed photo",
   blurhash,
@@ -89,6 +91,7 @@ export function FramedPhoto({
           sizes={sizes}
           className="object-cover"
         />
+        {children}
       </div>
       <div
         aria-hidden="true"

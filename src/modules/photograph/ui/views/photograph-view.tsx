@@ -6,14 +6,18 @@ import { Button } from "@/components/ui/button";
 import { formatExposureTime } from "@/modules/photos/lib/utils";
 import { useTRPC } from "@/trpc/client";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Expand } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { PhotoLightbox } from "../components/photo-lightbox";
 
 interface PhotographViewProps {
   id: string;
 }
 
 export const PhotographView = ({ id }: PhotographViewProps) => {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const router = useRouter();
   const trpc = useTRPC();
   const { data } = useSuspenseQuery(
@@ -92,7 +96,35 @@ export const PhotographView = ({ id }: PhotographViewProps) => {
               ? "w-[min(130vw,120dvh)]"
               : "w-[min(105vw,140dvh)]"
           }`}
-        />
+        >
+          <button
+            ref={trigger}
+            type="button"
+            aria-label="View full photo"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+            className="absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
+          />
+        </FramedPhoto>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Expand photo"
+          aria-haspopup="dialog"
+          className="absolute right-4 bottom-4"
+          onClick={() => setOpen(true)}
+        >
+          <Expand />
+        </Button>
+        {open && (
+          <PhotoLightbox
+            key={id}
+            trigger={trigger}
+            photo={data}
+            onClose={() => setOpen(false)}
+          />
+        )}
       </section>
 
       <aside className="max-h-[38dvh] shrink-0 overflow-y-auto border-t border-black/10 px-6 py-5 md:h-dvh md:max-h-none md:w-[320px] md:border-l md:border-t-0 md:px-8 md:py-12">
