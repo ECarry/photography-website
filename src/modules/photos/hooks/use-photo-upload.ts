@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { s3Client } from "@/modules/s3/lib/upload-client";
+import { useFileUpload } from "@/modules/s3/hooks/use-file-upload";
 import {
   type TExifData,
   type TImageInfo,
@@ -8,8 +8,6 @@ import {
   getImageInfo,
 } from "@/modules/photos/lib/utils";
 import { DEFAULT_PHOTOS_UPLOAD_FOLDER } from "@/constants";
-import { useMutation } from "@tanstack/react-query";
-import { useTRPC } from "@/trpc/client";
 import { logger } from "@/lib/logger";
 import type { AllowedUploadFolder } from "@/modules/s3/lib/upload-client";
 
@@ -33,10 +31,7 @@ export function usePhotoUpload({
   const [exif, setExif] = useState<TExifData | null>(null);
   const [imageInfo, setImageInfo] = useState<TImageInfo | null>(null);
 
-  const trpc = useTRPC();
-  const createPresignedUrl = useMutation(
-    trpc.s3.createPresignedUrl.mutationOptions()
-  );
+  const upload = useFileUpload();
 
   const uploadInFlight = useRef(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -55,27 +50,11 @@ export function usePhotoUpload({
       setExif(exifData);
       setImageInfo(imageInfo);
 
-      const { publicUrl, deleteToken } = await s3Client.upload({
+      const { publicUrl, deleteToken } = await upload(
         file,
         folder,
-        onProgress: (progress) => {
-          setUploadProgress(progress);
-        },
-        getUploadUrl: async ({ filename, contentType, folder }) => {
-          const data = await createPresignedUrl.mutateAsync({
-            filename,
-            contentType,
-            size: file.size,
-            folder,
-          });
-
-            return {
-              uploadUrl: data.presignedUrl,
-              publicUrl: data.key,
-              deleteToken: data.deleteToken,
-            };
-        },
-      });
+        setUploadProgress,
+      );
 
       setUploadedImageUrl(publicUrl);
       toast.success("Photo uploaded successfully!");

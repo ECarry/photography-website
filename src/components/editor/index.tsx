@@ -35,9 +35,7 @@ import { YoutubeExtension } from "./extensions/youtube";
 import { MapboxToolbar } from "./toolbars/mapbox";
 import { MapboxExtension } from "./extensions/mapbox";
 import TextAlign from "@tiptap/extension-text-align";
-import { useTRPC } from "@/trpc/client";
-import { useMutation } from "@tanstack/react-query";
-import { s3Client } from "@/modules/s3/lib/upload-client";
+import { useFileUpload } from "@/modules/s3/hooks/use-file-upload";
 import { toast } from "sonner";
 import { ToolbarProvider } from "./toolbars/toolbar-provider";
 import { HeadingToolbar } from "./toolbars/heading";
@@ -51,10 +49,7 @@ interface TiptapEditorProps {
 
 const TiptapEditor = ({ content, onChange, disabled = false, onUploadStateChange }: TiptapEditorProps) => {
   const uploadInFlight = useRef(false);
-  const trpc = useTRPC();
-  const { mutateAsync: createPresignedUrl } = useMutation(
-    trpc.s3.createPresignedUrl.mutationOptions()
-  );
+  const upload = useFileUpload();
 
   const extensions = useMemo(
     () =>
@@ -116,24 +111,7 @@ const TiptapEditor = ({ content, onChange, disabled = false, onUploadStateChange
             onUploadStateChange?.(true);
 
             try {
-              const { publicUrl, deleteToken } = await s3Client.upload({
-                file,
-                folder: "posts",
-                getUploadUrl: async ({ filename, contentType, folder }) => {
-                  const data = await createPresignedUrl({
-                    filename,
-                    contentType,
-                    size: file.size,
-                    folder,
-                  });
-
-                  return {
-                    uploadUrl: data.presignedUrl,
-                    publicUrl: data.key,
-                    deleteToken: data.deleteToken,
-                  };
-                },
-              });
+              const { publicUrl, deleteToken } = await upload(file, "posts");
 
               if (editor.isDestroyed) return;
               const position = getPos();
@@ -158,7 +136,7 @@ const TiptapEditor = ({ content, onChange, disabled = false, onUploadStateChange
           },
         }),
       ],
-    [createPresignedUrl, onUploadStateChange]
+    [upload, onUploadStateChange]
   );
 
   const editor = useEditor({
