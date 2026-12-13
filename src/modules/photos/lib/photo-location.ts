@@ -1,6 +1,9 @@
 import type { Photo } from "@/db/schema";
 import { getCitySetName } from "@/modules/cities/city-set-location";
-import { fetchAddressByCoordinates } from "@/modules/mapbox/hooks/use-get-address";
+import {
+  fetchAddressByCoordinates,
+  type AddressData,
+} from "@/modules/mapbox/hooks/use-get-address";
 
 type Coordinates = Pick<Photo, "latitude" | "longitude">;
 
@@ -19,13 +22,15 @@ export async function resolvePhotoLocation(
     latitude != null && longitude != null
       ? await fetchAddressByCoordinates({ lat: latitude, lng: longitude })
       : null;
+  return { latitude, longitude, ...photoAddressFields(address) };
+}
+
+export function photoAddressFields(address: AddressData) {
   const properties = address?.features[0]?.properties;
   const context = properties?.context;
   const countryCode = context?.country?.country_code ?? null;
   const region = context?.region?.name ?? null;
   return {
-    latitude,
-    longitude,
     country: context?.country?.name ?? null,
     countryCode,
     region,

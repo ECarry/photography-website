@@ -34,28 +34,20 @@ export function FourthStep({
             url={initialData.url}
             title={initialData.title}
             imageInfo={initialData.imageInfo}
-            make={initialData?.make || initialData?.exif?.make}
-            model={initialData?.model || initialData?.exif?.model}
-            lensModel={initialData?.lensModel || initialData?.exif?.lensModel}
-            focalLength35mm={
-              initialData?.focalLength35mm || initialData?.exif?.focalLength35mm
-            }
-            fNumber={initialData?.fNumber || initialData?.exif?.fNumber}
-            exposureTime={
-              initialData?.exposureTime || initialData?.exif?.exposureTime
-            }
-            iso={initialData?.iso || initialData?.exif?.iso}
-            dateTimeOriginal={
-              initialData?.exif?.dateTimeOriginal
-                ? initialData.exif.dateTimeOriginal.toString()
-                : undefined
-            }
+            make={initialData.make}
+            model={initialData.model}
+            lensModel={initialData.lensModel}
+            focalLength35mm={initialData.focalLength35mm}
+            fNumber={initialData.fNumber}
+            exposureTime={initialData.exposureTime}
+            iso={initialData.iso}
+            dateTimeOriginal={initialData.dateTimeOriginal?.toString()}
             className="w-full"
           />
         )}
 
         <div className="sticky bottom-0 z-10 -mx-2 flex gap-2 bg-background/95 px-2 py-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:p-0">
-          <Button type="button" variant="outline" onClick={onBack} className="h-11 flex-1 sm:flex-none">
+          <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => onBack?.()} className="h-11 flex-1 sm:flex-none">
             <ArrowLeft className="mr-2 h-4 w-4" /> Back
           </Button>
           <Button type="submit" disabled={isSubmitting || !isValid} className="h-11 flex-1 sm:flex-none">

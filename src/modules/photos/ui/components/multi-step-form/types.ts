@@ -57,7 +57,7 @@ export type PhotoFormData = z.infer<typeof formSchema>;
 
 export interface StepProps {
   onNext: (data: Partial<PhotoFormData>) => void;
-  onBack?: () => void;
+  onBack?: (draft?: Partial<PhotoFormData>) => void;
   initialData?: Partial<PhotoFormData>;
   isSubmitting?: boolean;
 }
@@ -83,7 +83,7 @@ export interface MetadataStepProps extends StepProps {
 // CONSTANTS
 // ============================================================================
 
-export const INITIAL_FORM_VALUES: Partial<PhotoFormData> = {
+export const INITIAL_FORM_VALUES: PhotoFormData = {
   url: "",
   title: "",
   description: "",

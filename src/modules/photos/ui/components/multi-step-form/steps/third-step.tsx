@@ -89,11 +89,6 @@ export function ThirdStep({
     lng: hasLocation ? currentLocation.lng : null,
   });
 
-  // Update parent component when address data changes
-  useEffect(() => {
-    onAddressUpdate?.(addressData);
-  }, [addressData, onAddressUpdate]);
-
   // Search for places
   const handleSearch = useCallback(async () => {
     if (!searchQuery.trim()) return;
@@ -181,6 +176,7 @@ export function ThirdStep({
   const onSubmit = (data: ThirdStepData) => {
     // Include current location in submitted data
     const hasCoordinates = data.latitude != null && data.longitude != null;
+    onAddressUpdate?.(hasCoordinates ? addressData : null);
     onNext({
       ...data,
       latitude: hasCoordinates ? data.latitude : undefined,
@@ -277,7 +273,10 @@ export function ThirdStep({
         </FormItem>
 
         <div className="sticky bottom-0 z-10 -mx-2 flex gap-2 bg-background/95 px-2 py-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:p-0">
-          <Button type="button" variant="outline" onClick={onBack} className="h-11 flex-1 sm:flex-none">
+          <Button type="button" variant="outline" onClick={() => onBack?.({
+            latitude: form.getValues("latitude"),
+            longitude: form.getValues("longitude"),
+          })} className="h-11 flex-1 sm:flex-none">
             <ArrowLeft className="mr-2 h-4 w-4" /> Back
           </Button>
           <Button type="submit" disabled={isSubmitting || !isValid} className="h-11 flex-1 sm:flex-none">

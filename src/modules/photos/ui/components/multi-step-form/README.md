@@ -6,15 +6,20 @@ Refactored multi-step form component with modular design for improved maintainab
 
 ```
 multi-step-form/
-├── index.tsx                    # Main container - manages state and step flow
+├── index.tsx                    # Step rendering, progress and transitions
+├── hooks/use-upload-wizard.ts   # Navigation, submission and cache refresh
+├── lib/
+│   ├── upload-reducer.ts        # Draft, navigation and submission state
+│   ├── build-photo-payload.ts   # Photo fields sent to the create mutation
+│   └── pending-uploads.ts       # Temporary object ownership and cleanup
 ├── types.ts                     # Shared types, schemas, and constants
 ├── README.md                    # Documentation
 │
 ├── steps/                       # Step components
 │   ├── first-step.tsx          # Step 1: Photo upload
 │   ├── second-step.tsx         # Step 2: Add metadata
-│   ├── third-step.tsx          # Step 3: Location info (to be implemented)
-│   └── fourth-step.tsx         # Step 4: Preview (to be implemented)
+│   ├── third-step.tsx          # Step 3: Location info
+│   └── fourth-step.tsx         # Step 4: Preview and submit
 │
 └── components/                  # UI components
     ├── progress-bar.tsx        # Progress bar
@@ -25,7 +30,7 @@ multi-step-form/
 ## 🎯 Design Principles
 
 ### 1. Separation of Concerns
-- **index.tsx**: Only responsible for state management and step flow control
+- **index.tsx**: Renders the active step using `useUploadWizard`
 - **steps/**: Each step's form logic and UI are independent
 - **components/**: Reusable UI components
 - **types.ts**: Centralized type definitions and validation rules
@@ -95,16 +100,20 @@ import { NewStep } from "./steps/new-step";
 
 // Add case in renderStep()
 case 4:
-  return <NewStep {...commonProps} onNext={handleNext} />;
+  return <NewStep {...stepProps} />;
 ```
 
 ## 🎨 Component Responsibilities
 
-### index.tsx
-- ✅ Manage global state (step, formData, isSubmitting, etc.)
-- ✅ Handle step navigation
-- ✅ Coordinate data flow between steps
-- ✅ Final form submission
+### Upload lifecycle
+- Apply EXIF defaults once per upload. Going back preserves edits; replacing
+  the file resets its camera, date and location fields.
+- Reserve the uploaded key before creating a photo. Closing the modal cleans
+  abandoned uploads but never a key reserved by an in-flight save.
+- On creation failure, return to upload if cleanup succeeds. If cleanup
+  fails, keep the preview available for retry.
+- Commit the key before refreshing queries. A refresh failure must not
+  trigger removal of an already saved photo.
 
 ### Step Components (first-step.tsx, second-step.tsx, etc.)
 - ✅ Form fields and validation for that step
@@ -126,7 +135,7 @@ Step Component Form Validation
    ↓
 onNext(stepData)
    ↓
-index.tsx Merges Data
+uploadReducer merges the draft
    ↓
 Update formData State
    ↓
@@ -140,16 +149,6 @@ Pass to Next Step
 3. **Reusability**: UI components can be used elsewhere
 4. **Extensibility**: Adding new steps doesn't affect existing code
 5. **Code Clarity**: Avoids single file becoming too long
-
-## 📊 Comparison with Original Component
-
-| Feature | Original | Refactored |
-|---------|----------|------------|
-| Lines of Code | ~750 lines | Main file ~230 lines |
-| Maintainability | ⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Testability | ⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Extensibility | ⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Code Reuse | ⭐⭐ | ⭐⭐⭐⭐ |
 
 ## 🛠 Development Recommendations
 
