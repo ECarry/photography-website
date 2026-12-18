@@ -6,6 +6,7 @@ import {
   type CitySetLocation,
 } from "@/modules/cities/city-set-location";
 import { citySets, photos } from "@/db/schema";
+import { fallbackCoverOrder } from "@/modules/cities/server/cover-order";
 
 type Photo = typeof photos.$inferSelect;
 type CitySetPhoto = CitySetLocation & {
@@ -62,13 +63,17 @@ export function buildCitySetRemovalQueries(
     ? and(eq(citySets.country, photo.country!), eq(citySets.city, cityName!))
     : sql`false`;
   const photoCityColumn = getPhotoCityColumn(photo);
+  // The non-null FK needs a private fallback only when no public member remains.
   const replacementCoverPhoto = hasCity
     ? sql`(
         SELECT ${photos.id}
         FROM ${photos}
         WHERE ${photos.country} = ${photo.country}
+          AND ${photos.countryCode} = ${citySets.countryCode}
           AND ${photoCityColumn} = ${cityName}
           AND ${photos.id} != ${photo.id}
+        ORDER BY (${photos.visibility} = 'public') DESC,
+          ${sql.join(fallbackCoverOrder(), sql`, `)}
         LIMIT 1
       )`
     : sql`${citySets.coverPhotoId}`;

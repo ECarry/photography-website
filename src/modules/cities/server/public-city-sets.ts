@@ -2,6 +2,7 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { citySets, photos } from "@/db/schema";
 import { publicCityPhotoMatch } from "../city-set-location";
+import { fallbackCoverOrder } from "./cover-order";
 
 export function publicCityCovers(citySetId?: string) {
   // Rank only public members, then apply the homepage limit to cities, not photos.
@@ -16,10 +17,7 @@ export function publicCityCovers(citySetId?: string) {
     .orderBy(
       citySets.id,
       desc(sql`(${photos.id} = ${citySets.coverPhotoId})`),
-      desc(photos.isFavorite),
-      sql`${photos.dateTimeOriginal} DESC NULLS LAST`,
-      desc(photos.createdAt),
-      asc(photos.id),
+      ...fallbackCoverOrder(),
     )
     .as("covers");
 }

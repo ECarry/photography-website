@@ -518,6 +518,43 @@ describe("city.updateCoverPhoto", () => {
 });
 
 describe("photos.remove", () => {
+  it("replaces a deleted cover with a public favorite in the same region", async () => {
+    const caller = createAuthedCaller();
+    const location = { country: "Japan", countryCode: "JP", region: "Tokyo" };
+    const cover = await caller.photos.create(
+      buildPhotoInput({ ...location, city: "Shibuya" }),
+    );
+    await caller.photos.create(
+      buildPhotoInput({ ...location, visibility: "private", isFavorite: true }),
+    );
+    await caller.photos.create(buildPhotoInput(location));
+    const favorite = await caller.photos.create(
+      buildPhotoInput({ ...location, city: "Shinjuku", isFavorite: true }),
+    );
+
+    await caller.photos.remove({ id: cover.id });
+
+    expect(await db.select().from(citySets)).toMatchObject([
+      { coverPhotoId: favorite.id, photoCount: 3 },
+    ]);
+  });
+
+  it("retains a private-only city without exposing it after cover deletion", async () => {
+    const caller = createAuthedCaller();
+    const location = { country: "France", countryCode: "FR", city: "Paris" };
+    const cover = await caller.photos.create(buildPhotoInput(location));
+    const remaining = await caller.photos.create(
+      buildPhotoInput({ ...location, visibility: "private" }),
+    );
+
+    await caller.photos.remove({ id: cover.id });
+
+    expect(await db.select().from(citySets)).toMatchObject([
+      { coverPhotoId: remaining.id, photoCount: 1 },
+    ]);
+    expect(await publicCitySets()).toEqual([]);
+  });
+
   it("should delete a photo", async () => {
     const caller = createAuthedCaller();
     const photo = await caller.photos.create(buildPhotoInput());
