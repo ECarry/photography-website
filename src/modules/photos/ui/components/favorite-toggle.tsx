@@ -12,9 +12,14 @@ import { useRefreshPhotoQueries } from "../../hooks/use-refresh-photo-queries";
 interface FavoriteToggleProps {
   photoId: string;
   initialValue: boolean;
+  overlay?: boolean;
 }
 
-export function FavoriteToggle({ photoId, initialValue }: FavoriteToggleProps) {
+export function FavoriteToggle({
+  photoId,
+  initialValue,
+  overlay,
+}: FavoriteToggleProps) {
   const [isFavorite, setIsFavorite] = useState(initialValue);
   const trpc = useTRPC();
   const refresh = useRefreshPhotoQueries();
@@ -42,7 +47,7 @@ export function FavoriteToggle({ photoId, initialValue }: FavoriteToggleProps) {
           setIsFavorite(!newValue);
           toast.error(error.message || "Failed to update favorite status");
         },
-      }
+      },
     );
   };
 
@@ -52,9 +57,16 @@ export function FavoriteToggle({ photoId, initialValue }: FavoriteToggleProps) {
       size="icon"
       onClick={handleToggle}
       disabled={updatePhoto.isPending}
+      aria-pressed={isFavorite}
+      aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
       className={cn(
         "h-8 w-8 transition-colors",
-        isFavorite && "text-red-500 hover:text-red-600"
+        overlay &&
+          "rounded-full bg-black/40 text-white backdrop-blur-md hover:bg-black/60 hover:text-white dark:hover:bg-black/60",
+        isFavorite && "text-red-500 hover:text-red-600",
+        overlay &&
+          isFavorite &&
+          "bg-white/95 hover:bg-white dark:hover:bg-white",
       )}
       title={isFavorite ? "Remove from favorites" : "Add to favorites"}
     >

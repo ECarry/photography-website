@@ -13,7 +13,7 @@ interface DeletePhotoButtonProps {
   photoTitle: string;
 }
 
-export function DeletePhotoButton({
+export function useDeletePhoto({
   photoId,
   photoTitle,
 }: DeletePhotoButtonProps) {
@@ -45,12 +45,17 @@ export function DeletePhotoButton({
     deletePhoto.mutate({ id: photoId });
   };
 
+  return { ConfirmDialog, handleDelete, pending: deletePhoto.isPending };
+}
+
+export function DeletePhotoButton(props: DeletePhotoButtonProps) {
+  const { ConfirmDialog, handleDelete, pending } = useDeletePhoto(props);
   return (
     <>
       <ConfirmDialog />
       <Button
         variant="ghost"
-        disabled={deletePhoto.isPending}
+        disabled={pending}
         size="icon"
         onClick={(e) => {
           e.stopPropagation();

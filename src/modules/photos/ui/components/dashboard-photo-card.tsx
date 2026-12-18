@@ -1,24 +1,35 @@
 "use client";
 
-import { Eye, EyeOff, Pencil } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import BlurImage from "@/components/blur-image";
 import { keyToUrl } from "@/modules/s3/lib/key-to-url";
 import type { photoGetMany } from "../../types";
-import { DeletePhotoButton } from "./delete-photo-button";
+import { useDeletePhoto } from "./delete-photo-button";
 import { FavoriteToggle } from "./favorite-toggle";
 
 interface DashboardPhotoCardProps {
   photo: photoGetMany[number];
   selected: boolean;
   isUpdating: boolean;
+  list: boolean;
+  selecting: boolean;
+  onPreview: () => void;
   onSelect: (selected: boolean) => void;
   onToggleVisibility: () => void;
 }
 
-const photoDateFormatter = new Intl.DateTimeFormat("en-US", {
+export const photoDateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",
@@ -29,97 +40,164 @@ export function DashboardPhotoCard({
   photo,
   selected,
   isUpdating,
+  list,
+  selecting,
+  onPreview,
   onSelect,
   onToggleVisibility,
 }: DashboardPhotoCardProps) {
   const isPublic = photo.visibility === "public";
+  const title = photo.title || "Untitled photo";
+  const details =
+    [
+      photo.city || photo.region,
+      photo.dateTimeOriginal &&
+        photoDateFormatter.format(photo.dateTimeOriginal),
+    ]
+      .filter(Boolean)
+      .join(" · ") ||
+    photo.model ||
+    `${photo.width} × ${photo.height}`;
+  const { ConfirmDialog, handleDelete, pending } = useDeletePhoto({
+    photoId: photo.id,
+    photoTitle: title,
+  });
+  const editPath = `/dashboard/photos/${photo.id}`;
 
   return (
     <article
-      className={`overflow-hidden rounded-xl bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.08)] dark:bg-[#171717] ${
-        selected ? "ring-2 ring-[#0072F5] ring-offset-2" : ""
-      }`}
+      className={cn(
+        "group relative min-w-0 overflow-hidden rounded-xl bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.08)] dark:bg-[#171717]",
+        list && "flex items-center gap-2 p-2 sm:gap-4 sm:px-4",
+        selected &&
+          "ring-2 ring-[#0072F5] ring-offset-2 ring-offset-background",
+      )}
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-[#F2F2F2] dark:bg-[#262626]">
+      <Checkbox
+        checked={selected}
+        onCheckedChange={(checked) => onSelect(checked === true)}
+        aria-label={`Select ${title}`}
+        className={cn(
+          !list &&
+            "absolute left-3 top-3 z-10 size-5 border-white/70 bg-white/90 shadow-sm dark:bg-white/90 data-[state=checked]:border-[#0072F5] data-[state=checked]:bg-[#0072F5] data-[state=checked]:text-white dark:data-[state=checked]:bg-[#0072F5]",
+          !list &&
+            !selecting &&
+            "pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+        )}
+      />
+      <button
+        type="button"
+        aria-label={`Preview ${title}`}
+        onClick={onPreview}
+        className={cn(
+          "relative block cursor-zoom-in overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0072F5]",
+          list
+            ? "size-12 shrink-0 rounded-md sm:h-14 sm:w-20"
+            : "aspect-[4/3] w-full",
+        )}
+      >
         <BlurImage
           src={keyToUrl(photo.url)}
-          alt={photo.title || "Photo"}
+          alt={title}
           blurhash={photo.blurData}
           fill
-          className="object-cover"
-          sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 25vw"
+          className="object-cover motion-safe:group-hover:scale-[1.02] motion-safe:transition-[scale,opacity]"
+          sizes={
+            list
+              ? "80px"
+              : "(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 30vw"
+          }
         />
-        <Checkbox
-          checked={selected}
-          onCheckedChange={(checked) => onSelect(checked === true)}
-          aria-label={`Select ${photo.title || "photo"}`}
-          className="absolute left-3 top-3 size-5 border-0 bg-white/95 shadow-[0_0_0_1px_rgba(0,0,0,0.1)]"
-        />
-      </div>
-
-      <div className="space-y-3 p-3">
-        <div className="flex min-h-10 items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-medium text-[#171717] dark:text-[#FAFAFA]">
-              {photo.title || "Untitled photo"}
-            </h3>
-            <p className="mt-1 text-xs text-[#8F8F8F]">
-              {photo.dateTimeOriginal
-                ? photoDateFormatter.format(photo.dateTimeOriginal)
-                : "Date not recorded"}
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 pt-0.5 text-xs text-[#4D4D4D] dark:text-[#B3B3B3]">
+        {!list && (
+          <span className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-linear-to-t from-black/55 to-transparent px-3 pt-7 pb-2.5 text-xs font-medium text-white">
             <span
-              aria-hidden="true"
-              className={`size-2 rounded-full ${
-                isPublic ? "bg-[#398E4A]" : "bg-[#8F8F8F]"
-              }`}
+              className={cn(
+                "size-1.5 rounded-full",
+                isPublic ? "bg-emerald-400" : "bg-zinc-300",
+              )}
             />
             {isPublic ? "Public" : "Private"}
           </span>
-        </div>
-
-        <div className="flex items-center justify-end gap-1 border-t border-[#EBEBEB] pt-2 dark:border-[#303030]">
-          <FavoriteToggle
-            key={`${photo.id}-${photo.isFavorite}`}
-            photoId={photo.id}
-            initialValue={photo.isFavorite}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={isUpdating}
-            onClick={onToggleVisibility}
-            aria-label={isPublic ? "Make photo private" : "Make photo public"}
-            title={isPublic ? "Make photo private" : "Make photo public"}
-            className="h-8 w-8 text-[#4D4D4D] hover:bg-[#EBEBEB] dark:text-[#B3B3B3] dark:hover:bg-[#262626]"
+        )}
+      </button>
+      <div className={cn("min-w-0 flex-1", !list && "py-3 pl-3 pr-11")}>
+        <h3 className="truncate text-sm font-medium tracking-tight">
+          <Link
+            href={editPath}
+            title={`Edit ${title}`}
+            className="hover:underline"
           >
-            {isPublic ? (
-              <Eye className="size-4" />
-            ) : (
-              <EyeOff className="size-4" />
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            asChild
-            className="h-8 px-2 text-xs text-[#4D4D4D] hover:bg-[#EBEBEB] dark:text-[#B3B3B3] dark:hover:bg-[#262626]"
-          >
-            <Link href={`/dashboard/photos/${photo.id}`}>
-              <Pencil className="size-3.5" />
-              Edit
-            </Link>
-          </Button>
-          <DeletePhotoButton
-            photoId={photo.id}
-            photoTitle={photo.title || "Untitled photo"}
-          />
-        </div>
+            {title}
+          </Link>
+        </h3>
+        <p
+          className="mt-0.5 truncate text-xs text-muted-foreground"
+          title={details}
+        >
+          {details}
+        </p>
+        {list && (
+          <p className="text-xs text-muted-foreground sm:hidden">
+            {isPublic ? "Public" : "Private"}
+          </p>
+        )}
       </div>
+      {list && (
+        <span className="hidden w-20 items-center gap-2 text-xs sm:flex">
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              isPublic ? "bg-[#398E4A]" : "bg-zinc-400",
+            )}
+          />
+          {isPublic ? "Public" : "Private"}
+        </span>
+      )}
+      <div className={cn(!list && "absolute top-2 right-2")}>
+        <FavoriteToggle
+          key={`${photo.id}-${photo.isFavorite}`}
+          photoId={photo.id}
+          initialValue={photo.isFavorite}
+          overlay={!list}
+        />
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Actions for ${title}`}
+            className={cn(
+              "text-muted-foreground",
+              !list && "absolute right-2 bottom-4",
+            )}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild>
+            <Link href={editPath}>
+              <Pencil />
+              Edit photo
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={isUpdating} onSelect={onToggleVisibility}>
+            {isPublic ? <EyeOff /> : <Eye />}
+            {isPublic ? "Make private" : "Make public"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={pending}
+            onSelect={handleDelete}
+          >
+            <Trash2 />
+            Delete photo
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog />
     </article>
   );
 }

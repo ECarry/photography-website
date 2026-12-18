@@ -5,7 +5,6 @@ import type { SearchParams } from "nuqs/server";
 import { RetryErrorBoundary } from "@/components/retry-error-boundary";
 import { loadSearchParams } from "@/modules/photos/params";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import { PhotosListHeader } from "@/modules/photos/ui/components/photos-list-header";
 import {
   DashboardPhotosView,
   LoadingStatus,
@@ -29,16 +28,13 @@ const page = async ({ searchParams }: Props) => {
   );
 
   return (
-    <>
-      <PhotosListHeader />
-      <HydrationBoundary state={dehydrate(queryClient)}>
-        <Suspense fallback={<LoadingStatus />}>
-          <RetryErrorBoundary>
-            <DashboardPhotosView />
-          </RetryErrorBoundary>
-        </Suspense>
-      </HydrationBoundary>
-    </>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <Suspense fallback={<LoadingStatus />}>
+        <RetryErrorBoundary>
+          <DashboardPhotosView />
+        </RetryErrorBoundary>
+      </Suspense>
+    </HydrationBoundary>
   );
 };
 
