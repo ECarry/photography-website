@@ -55,6 +55,7 @@ export const columns: ColumnDef<PostGetMany[number]>[] = [
         <VisibilityToggle
           key={`${row.original.id}-${row.original.visibility}`}
           postId={row.original.id}
+          updatedAt={row.original.updatedAt}
           initialValue={row.original.visibility}
         />
       );

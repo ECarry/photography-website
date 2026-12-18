@@ -8,11 +8,13 @@ import { toast } from "sonner";
 
 interface VisibilityToggleProps {
   postId: string;
+  updatedAt: Date;
   initialValue: "public" | "private";
 }
 
 export function VisibilityToggle({
   postId,
+  updatedAt,
   initialValue,
 }: VisibilityToggleProps) {
   const [visibility, setVisibility] = useState(initialValue);
@@ -30,15 +32,18 @@ export function VisibilityToggle({
     updatePost.mutate(
       {
         id: postId,
+        expectedUpdatedAt: updatedAt,
         visibility: newValue,
       },
       {
-        onSuccess: async () => {
-          // Invalidate queries to refetch posts list
-          await queryClient.invalidateQueries(
-            trpc.posts.getMany.queryOptions({})
+        onSuccess: (saved) => {
+          queryClient.setQueryData(
+            trpc.posts.getOne.queryKey({ slug: saved.slug }),
+            saved,
           );
         },
+        onSettled: () =>
+          queryClient.invalidateQueries(trpc.posts.getMany.queryFilter()),
         onError: (error) => {
           // Revert on error
           setVisibility(newValue === "public" ? "private" : "public");

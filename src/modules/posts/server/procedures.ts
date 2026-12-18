@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
-import { count, desc, eq, ilike } from "drizzle-orm";
+import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import {
   DEFAULT_PAGE,
@@ -69,24 +69,40 @@ export const postsRouter = createTRPCRouter({
       return data;
     }),
   update: protectedProcedure
-    .input(postsUpdateSchema)
+    .input(postsUpdateSchema.omit({ createdAt: true, updatedAt: true }).extend({
+      id: z.uuid(),
+      expectedUpdatedAt: z.date(),
+    }))
     .mutation(async ({ ctx, input }) => {
-      const { id } = input;
-
-      if (!id) {
-        throw new TRPCError({ code: "BAD_REQUEST" });
-      }
+      const { id, expectedUpdatedAt, ...changes } = input;
 
       try {
         const [updatedPost] = await ctx.db
           .update(posts)
           .set({
-            ...input,
+            ...changes,
+            // JS dates have millisecond precision. Always advance the version,
+            // even for two writes within the same millisecond.
+            updatedAt: sql`greatest(clock_timestamp() at time zone 'UTC',
+              ${posts.updatedAt} + interval '1 millisecond')`,
           })
-          .where(eq(posts.id, id))
+          .where(and(
+            eq(posts.id, id),
+            sql`date_trunc('milliseconds', ${posts.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamp`,
+          ))
           .returning();
 
         if (!updatedPost) {
+          const [existing] = await ctx.db
+            .select({ id: posts.id })
+            .from(posts)
+            .where(eq(posts.id, id));
+          if (existing) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This story changed elsewhere. Review the latest version before saving again.",
+            });
+          }
           throw new TRPCError({ code: "NOT_FOUND" });
         }
 

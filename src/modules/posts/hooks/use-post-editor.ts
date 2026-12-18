@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,6 +9,7 @@ import { postFormSchema, type PostFormValues } from "../schemas";
 import type { PostGetOne } from "../types";
 import { useUnsavedChanges } from "./use-unsaved-changes";
 import { usePostDraft } from "./use-post-draft";
+import { remainingEdits } from "../lib/post-save";
 
 function getFormValues(post?: PostGetOne): PostFormValues {
   return {
@@ -27,6 +28,10 @@ export function usePostEditor(post?: PostGetOne, userId?: string) {
   const client = useQueryClient();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  // A background refetch must not advance the version of the form being edited.
+  const [base, setBase] = useState(post);
+  const saving = useRef(false);
+  const [redirecting, startTransition] = useTransition();
   const [coverUploading, setCoverUploading] = useState(false);
   const [contentUploading, setContentUploading] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
@@ -40,39 +45,36 @@ export function usePostEditor(post?: PostGetOne, userId?: string) {
   const navigation = useUnsavedChanges(isDirty || isUploading);
   const recovery = usePostDraft(form, userId, post?.id);
 
-  async function onSuccess(saved: PostGetOne) {
-    form.reset(getFormValues(saved));
-    recovery.clear();
-    setHasSaved(true);
-    toast.success(
-      post ? "Post updated successfully" : "Post created successfully",
-    );
+  function onSuccess(saved: PostGetOne, snapshot: PostFormValues) {
     client.setQueryData(
       trpc.posts.getOne.queryKey({ slug: saved.slug }),
       saved,
     );
-    await Promise.all([
+    void Promise.all([
       client.invalidateQueries(trpc.posts.getMany.queryFilter()),
       client.invalidateQueries(trpc.blog.getMany.queryFilter()),
       client.invalidateQueries(trpc.blog.getOne.queryFilter()),
     ]);
-    if (post?.slug !== saved.slug)
-      router.replace(`/dashboard/posts/${saved.slug}`);
+    if (!formRef.current) return;
+
+    const values = getFormValues(saved);
+    const edits = remainingEdits(snapshot, form.getValues(), values);
+    recovery.acceptSave(values, base ? undefined : saved.id, edits);
+    setBase(saved);
+    setHasSaved(true);
+    if (edits) {
+      toast.info("Story saved. Newer edits are still unsaved.");
+      return;
+    }
+    toast.success(base ? "Post updated successfully" : "Post created successfully");
+    if (post?.slug !== saved.slug) {
+      startTransition(() => router.replace(`/dashboard/posts/${saved.slug}`));
+    }
   }
 
-  function onError(error: { message: string }) {
-    toast.error(post ? "Failed to update post" : "Failed to create post", {
-      description: error.message,
-    });
-  }
-
-  const create = useMutation(
-    trpc.posts.create.mutationOptions({ onSuccess, onError }),
-  );
-  const update = useMutation(
-    trpc.posts.update.mutationOptions({ onSuccess, onError }),
-  );
-  const isPending = create.isPending || update.isPending;
+  const create = useMutation(trpc.posts.create.mutationOptions());
+  const update = useMutation(trpc.posts.update.mutationOptions());
+  const isPending = create.isPending || update.isPending || redirecting;
   const busy = isPending || isUploading;
 
   useEffect(() => {
@@ -87,11 +89,31 @@ export function usePostEditor(post?: PostGetOne, userId?: string) {
     return () => window.removeEventListener("keydown", save);
   }, [busy, recovery.draft, navigation.open]);
 
-  const onSubmit = form.handleSubmit((values) => {
-    if (busy || recovery.draft || navigation.open) return;
-    if (post) update.mutate({ ...values, id: post.id });
-    else create.mutate(values);
-  });
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    const snapshot = structuredClone(form.getValues());
+    return form.handleSubmit(async (values) => {
+      if (busy || saving.current || recovery.draft || navigation.open) return;
+      saving.current = true;
+      let saved: PostGetOne;
+      try {
+        saved = base
+          ? await update.mutateAsync({
+              ...values,
+              id: base.id,
+              expectedUpdatedAt: base.updatedAt,
+            })
+          : await create.mutateAsync(values);
+      } catch (error) {
+        toast.error(base ? "Failed to update post" : "Failed to create post", {
+          description: error instanceof Error ? error.message : undefined,
+        });
+        return;
+      } finally {
+        saving.current = false;
+      }
+      onSuccess(saved, snapshot);
+    })(event);
+  }
 
   function onBack() {
     if (!busy) navigation.back();
@@ -108,7 +130,7 @@ export function usePostEditor(post?: PostGetOne, userId?: string) {
     setContentUploading,
     isPending,
     publishing: {
-      editing: !!post,
+      editing: !!base,
       visibility,
       isDirty,
       hasSaved,

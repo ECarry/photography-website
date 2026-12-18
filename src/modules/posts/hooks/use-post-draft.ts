@@ -19,6 +19,7 @@ export function usePostDraft(
   const [draft, setDraft] = useState<PostDraft>();
   const store = useRef<ReturnType<typeof createDraftStore> | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const rebasing = useRef(false);
   const { subscribe, getValues, reset } = form;
 
   function clear() {
@@ -62,6 +63,7 @@ export function usePostDraft(
     const unsubscribe = subscribe({
       formState: { values: true, isDirty: true },
       callback: ({ isDirty }) => {
+        if (rebasing.current) return;
         if (!isDirty) {
           if (wasDirty) clear();
           wasDirty = false;
@@ -92,5 +94,37 @@ export function usePostDraft(
     setDraft(undefined);
   }
 
-  return { draft, resolve, clear };
+  function acceptSave(
+    saved: PostFormValues,
+    createdId?: string,
+    edits?: PostFormValues,
+  ) {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    rebasing.current = true;
+    try {
+      reset(saved);
+      if (edits) reset(edits, { keepDefaultValues: true });
+    } finally {
+      rebasing.current = false;
+    }
+
+    try {
+      if (createdId && userId && store.current) {
+        const previous = store.current;
+        const created = createDraftStore(window.localStorage, userId, createdId);
+        if (created.draft) throw new Error("A draft already exists.");
+        // Persist the new copy before removing the provisional draft.
+        if (edits) created.write(edits);
+        store.current = created;
+        previous.write();
+      } else {
+        store.current?.write(edits);
+      }
+    } catch {
+      warnStorage();
+    }
+  }
+
+  return { draft, resolve, acceptSave };
 }

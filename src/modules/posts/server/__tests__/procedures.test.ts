@@ -24,6 +24,20 @@ describe("posts.create", () => {
 });
 
 describe("posts.update", () => {
+  it("rejects a stale editor without overwriting the latest story", async () => {
+    const caller = createAuthedCaller();
+    const post = await caller.posts.create({ title: "First", slug: "first" });
+    const version = { id: post.id, expectedUpdatedAt: post.updatedAt };
+    const saved = await caller.posts.update({ ...version, title: "Latest" });
+    expect(saved.updatedAt.getTime()).toBeGreaterThan(post.updatedAt.getTime());
+    await expect(
+      caller.posts.update({ ...version, title: "Stale" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await caller.posts.getOne({ slug: post.slug })).toMatchObject({
+      title: "Latest",
+    });
+  });
+
   it("should reject changing to an existing slug", async () => {
     const caller = createAuthedCaller();
     const firstPost = await caller.posts.create({
@@ -37,7 +51,11 @@ describe("posts.update", () => {
     });
 
     await expect(
-      caller.posts.update({ id: firstPost.id, slug: "second-post" }),
+      caller.posts.update({
+        id: firstPost.id,
+        expectedUpdatedAt: firstPost.updatedAt,
+        slug: "second-post",
+      }),
     ).rejects.toThrow("Post with this slug already exists");
   });
 });
