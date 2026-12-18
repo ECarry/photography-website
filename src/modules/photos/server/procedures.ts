@@ -3,7 +3,7 @@ import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
 import { and, eq, asc, sql, ilike, count, inArray, or } from "drizzle-orm";
 import {
   DEFAULT_PAGE,
-  DEFAULT_PAGE_SIZE,
+  DEFAULT_PHOTO_PAGE_SIZE,
   MAX_PAGE_SIZE,
   MIN_PAGE_SIZE,
 } from "@/constants";
@@ -367,9 +367,10 @@ export const photosRouter = createTRPCRouter({
         orderBy: z.enum(["asc", "desc"] as const).default("desc"),
         pageSize: z
           .number()
+          .int()
           .min(MIN_PAGE_SIZE)
           .max(MAX_PAGE_SIZE)
-          .default(DEFAULT_PAGE_SIZE),
+          .default(DEFAULT_PHOTO_PAGE_SIZE),
         search: z.string().nullish(),
         visibility: z.enum(["all", "public", "private"]).default("all"),
         favorite: z

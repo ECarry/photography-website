@@ -18,9 +18,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DEFAULT_PAGE } from "@/constants";
+import { DEFAULT_PAGE, PHOTO_PAGE_SIZES } from "@/constants";
 import { useModal } from "@/hooks/use-modal";
 import { hasPhotoFilters, usePhotosFilters } from "../../hooks/use-photos-filters";
+import { clearedPhotoFilters } from "../../params";
 import { PhotosSearchFilter } from "./photos-search-filter";
 import { cn } from "@/lib/utils";
 
@@ -156,12 +157,34 @@ export function PhotosListHeader() {
             </SelectContent>
           </Select>
 
+          <Select
+            value={String(filters.pageSize)}
+            onValueChange={(value) => {
+              const pageSize = PHOTO_PAGE_SIZES.find((size) => String(size) === value);
+              if (pageSize) updateFilter({ pageSize });
+            }}
+          >
+            <SelectTrigger
+              aria-label="Photos per page"
+              className="h-9 w-full border-0 bg-[#FAFAFA] text-xs shadow-[0_0_0_1px_rgba(0,0,0,0.08)] dark:bg-[#0A0A0A] sm:w-[132px]"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PHOTO_PAGE_SIZES.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size} per page
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           {hasPhotoFilters(filters) && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setFilters(null)}
+              onClick={() => setFilters(clearedPhotoFilters)}
               className="col-span-2 h-9 justify-center rounded-md px-3 text-xs text-[#4D4D4D] hover:bg-[#EBEBEB] hover:text-[#171717] dark:text-[#B3B3B3] dark:hover:bg-[#262626] dark:hover:text-[#FAFAFA] sm:ml-auto sm:w-auto"
             >
               <X className="size-4" />

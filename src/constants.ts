@@ -1,5 +1,7 @@
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 10;
+export const PHOTO_PAGE_SIZES = [12, 24, 48, 96] as const;
+export const DEFAULT_PHOTO_PAGE_SIZE = 24;
 export const MIN_PAGE_SIZE = 1;
 export const MAX_PAGE_SIZE = 100;
 

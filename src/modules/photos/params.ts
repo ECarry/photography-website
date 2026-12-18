@@ -1,7 +1,8 @@
-import { DEFAULT_PAGE } from "@/constants";
+import { DEFAULT_PAGE, DEFAULT_PHOTO_PAGE_SIZE, PHOTO_PAGE_SIZES } from "@/constants";
 import {
   createLoader,
   parseAsInteger,
+  parseAsNumberLiteral,
   parseAsString,
   parseAsStringEnum,
 } from "nuqs/server";
@@ -10,6 +11,9 @@ export const filtersSearchParams = {
   search: parseAsString.withDefault("").withOptions({ clearOnDefault: true }),
   page: parseAsInteger
     .withDefault(DEFAULT_PAGE)
+    .withOptions({ clearOnDefault: true }),
+  pageSize: parseAsNumberLiteral(PHOTO_PAGE_SIZES)
+    .withDefault(DEFAULT_PHOTO_PAGE_SIZE)
     .withOptions({ clearOnDefault: true }),
   orderBy: parseAsStringEnum(["asc", "desc"] as const)
     .withDefault("desc")
@@ -24,3 +28,12 @@ export const filtersSearchParams = {
 };
 
 export const loadSearchParams = createLoader(filtersSearchParams);
+
+export const clearedPhotoFilters = {
+  search: null,
+  page: null,
+  orderBy: null,
+  visibility: null,
+  favorite: null,
+  city: null,
+};

@@ -5,6 +5,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { DataPagination } from "@/components/data-pagination";
 import { DEFAULT_PAGE } from "@/constants";
 import { useTRPC } from "@/trpc/client";
+import { clearedPhotoFilters } from "../../params";
 import {
   hasPhotoFilters,
   usePhotosFilters,
@@ -33,7 +34,7 @@ export const DashboardPhotosView = () => {
       {data.items.length === 0 ? (
         <EmptyStatus
           showUpload={!hasPhotoFilters(filters)}
-          onClear={() => setFilters(null)}
+          onClear={() => setFilters(clearedPhotoFilters)}
         />
       ) : (
         <>
