@@ -14,10 +14,13 @@ export function usesRegionForCitySet(countryCode?: string | null) {
 }
 
 export function publicCityPhotoMatch() {
+  return and(cityPhotoMatch(), eq(photos.visibility, "public"));
+}
+
+export function cityPhotoMatch() {
   return and(
     eq(photos.country, citySets.country),
     eq(photos.countryCode, citySets.countryCode),
-    eq(photos.visibility, "public"),
     or(
       and(
         inArray(citySets.countryCode, regionalCountryCodes),

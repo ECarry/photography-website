@@ -1,8 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, exists, sql, type SQL } from "drizzle-orm";
 import type { DatabaseExecutor } from "@/db/atomic-execute";
 import {
+  cityPhotoMatch,
   getCitySetName,
-  getCitySetPhotoNameColumn,
   type CitySetLocation,
 } from "@/modules/cities/city-set-location";
 import { citySets, photos } from "@/db/schema";
@@ -13,10 +13,6 @@ type CitySetPhoto = CitySetLocation & {
   id: string;
   country?: string | null;
 };
-
-function getPhotoCityColumn(photo: CitySetLocation) {
-  return getCitySetPhotoNameColumn(photo.countryCode);
-}
 
 export function buildCitySetUpsertQuery(
   database: DatabaseExecutor,
@@ -53,30 +49,20 @@ export async function addPhotoToCitySet(
   if (query) await query;
 }
 
-export function buildCitySetRemovalQueries(
+function buildCitySetRemovalQueries(
   database: DatabaseExecutor,
-  photo: Photo,
+  photoId: string,
+  cityCondition: SQL,
 ) {
-  const cityName = getCitySetName(photo);
-  const hasCity = Boolean(photo.country && cityName);
-  const cityCondition = hasCity
-    ? and(eq(citySets.country, photo.country!), eq(citySets.city, cityName!))
-    : sql`false`;
-  const photoCityColumn = getPhotoCityColumn(photo);
   // The non-null FK needs a private fallback only when no public member remains.
-  const replacementCoverPhoto = hasCity
-    ? sql`(
-        SELECT ${photos.id}
-        FROM ${photos}
-        WHERE ${photos.country} = ${photo.country}
-          AND ${photos.countryCode} = ${citySets.countryCode}
-          AND ${photoCityColumn} = ${cityName}
-          AND ${photos.id} != ${photo.id}
-        ORDER BY (${photos.visibility} = 'public') DESC,
-          ${sql.join(fallbackCoverOrder(), sql`, `)}
-        LIMIT 1
-      )`
-    : sql`${citySets.coverPhotoId}`;
+  const replacementCoverPhoto = sql`(
+    SELECT ${photos.id}
+    FROM ${photos}
+    WHERE ${cityPhotoMatch()} AND ${photos.id} != ${photoId}
+    ORDER BY (${photos.visibility} = 'public') DESC,
+      ${sql.join(fallbackCoverOrder(), sql`, `)}
+    LIMIT 1
+  )`;
 
   return [
     database
@@ -87,7 +73,7 @@ export function buildCitySetRemovalQueries(
       .set({
         photoCount: sql`${citySets.photoCount} - 1`,
         coverPhotoId: sql`CASE
-          WHEN ${citySets.coverPhotoId} = ${photo.id}
+          WHEN ${citySets.coverPhotoId} = ${photoId}
           THEN COALESCE(${replacementCoverPhoto}, ${citySets.coverPhotoId})
           ELSE ${citySets.coverPhotoId}
         END`,
@@ -97,31 +83,33 @@ export function buildCitySetRemovalQueries(
   ] as const;
 }
 
-export async function removePhotoFromCitySet(
-  database: DatabaseExecutor,
-  photo: Photo,
-) {
-  const [deleteCitySet, updateCitySet] = buildCitySetRemovalQueries(
-    database,
-    photo,
-  );
-  await deleteCitySet;
-  await updateCitySet;
-}
-
 export function buildPhotoRemovalBatch(
   database: DatabaseExecutor,
-  photo: Photo,
+  photoId: string,
 ) {
-  const [deleteCitySet, updateCitySet] = buildCitySetRemovalQueries(
-    database,
-    photo,
+  const target = eq(photos.id, photoId);
+  const cityCondition = exists(
+    database
+      .select({ id: photos.id })
+      .from(photos)
+      .where(and(target, cityPhotoMatch())),
   );
 
+  // Separate statements give waiting deletes a fresh READ COMMITTED snapshot.
+  // NO KEY UPDATE allows another transaction's cover FK check to take KEY SHARE.
   return [
-    deleteCitySet,
-    updateCitySet,
-    database.delete(photos).where(eq(photos.id, photo.id)).returning(),
+    database
+      .select({ id: photos.id })
+      .from(photos)
+      .where(target)
+      .for("no key update"),
+    database
+      .select({ id: citySets.id })
+      .from(citySets)
+      .where(cityCondition)
+      .for("update"),
+    ...buildCitySetRemovalQueries(database, photoId, cityCondition),
+    database.delete(photos).where(target).returning(),
   ] as const;
 }
 
@@ -162,8 +150,22 @@ export function buildCitySetSyncQueries(
   }
 
   const addCitySet = buildCitySetUpsertQuery(database, updatedPhoto);
+  const previousCityCondition =
+    previousPhoto.country && previousPhoto.countryCode && previousCity
+      ? and(
+          eq(citySets.country, previousPhoto.country),
+          eq(citySets.countryCode, previousPhoto.countryCode),
+          eq(citySets.city, previousCity),
+        )
+      : undefined;
   return [
-    ...buildCitySetRemovalQueries(database, previousPhoto),
+    ...(previousCityCondition
+      ? buildCitySetRemovalQueries(
+          database,
+          previousPhoto.id,
+          previousCityCondition,
+        )
+      : []),
     ...(addCitySet ? [addCitySet] : []),
   ];
 }

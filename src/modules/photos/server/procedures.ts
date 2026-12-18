@@ -29,7 +29,6 @@ import {
   buildCitySetSyncQueries,
   buildPhotoRemovalBatch,
   buildCitySetUpsertQuery,
-  removePhotoFromCitySet,
   syncPhotoCitySet,
 } from "./city-set-sync";
 
@@ -149,63 +148,30 @@ export const photosRouter = createTRPCRouter({
       }
 
       try {
-        const photo = await atomicExecute(ctx.db, {
+        const [photo] = await atomicExecute(ctx.db, {
           local: async (transaction) => {
-            const [existingPhoto] = await transaction
-              .select()
-              .from(photos)
-              .where(eq(photos.id, id));
-
-            if (!existingPhoto) {
-              throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Photo not found",
-              });
-            }
-
-            await removePhotoFromCitySet(transaction, existingPhoto);
-            const [deletedPhoto] = await transaction
-              .delete(photos)
-              .where(eq(photos.id, id))
-              .returning();
-
-            if (!deletedPhoto) {
-              throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Photo not found",
-              });
-            }
-            return deletedPhoto;
+            const [lockPhoto, lockCity, deleteCity, updateCity, deletePhoto] =
+              buildPhotoRemovalBatch(transaction, id);
+            await lockPhoto;
+            await lockCity;
+            await deleteCity;
+            await updateCity;
+            return deletePhoto;
           },
           neon: async (neonDatabase) => {
-            const [existingPhoto] = await ctx.db
-              .select()
-              .from(photos)
-              .where(eq(photos.id, id));
-
-            if (!existingPhoto) {
-              throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Photo not found",
-              });
-            }
-
-            const [, , deletedPhotos] = await neonDatabase.batch(
-              buildPhotoRemovalBatch(neonDatabase, existingPhoto),
+            const [, , , , deletedPhotos] = await neonDatabase.batch(
+              buildPhotoRemovalBatch(neonDatabase, id),
             );
-            const [deletedPhoto] = deletedPhotos as
-              | (typeof photos.$inferSelect)[]
-              | [];
-
-            if (!deletedPhoto) {
-              throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Photo not found",
-              });
-            }
-            return deletedPhoto;
+            return deletedPhotos;
           },
         });
+
+        if (!photo) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Photo not found",
+          });
+        }
 
         revalidatePhotoCaches();
 

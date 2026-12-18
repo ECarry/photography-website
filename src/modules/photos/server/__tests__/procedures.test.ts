@@ -518,6 +518,43 @@ describe("city.updateCoverPhoto", () => {
 });
 
 describe("photos.remove", () => {
+  it("decrements the city only once for concurrent deletes of the same photo", async () => {
+    const caller = createAuthedCaller();
+    const location = { country: "France", countryCode: "FR", city: "Paris" };
+    const cover = await caller.photos.create(buildPhotoInput(location));
+    const other = await caller.photos.create(buildPhotoInput(location));
+
+    const results = await Promise.allSettled([
+      caller.photos.remove({ id: cover.id }),
+      caller.photos.remove({ id: cover.id }),
+    ]);
+
+    expect(results.find((r) => r.status === "fulfilled")).toMatchObject({
+      value: { id: cover.id },
+    });
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "NOT_FOUND" },
+    });
+    expect(await db.select().from(citySets)).toMatchObject([
+      { coverPhotoId: other.id, photoCount: 1 },
+    ]);
+  });
+
+  it("removes the city when its last two photos are deleted concurrently", async () => {
+    const caller = createAuthedCaller();
+    const location = { country: "Japan", countryCode: "JP", region: "Tokyo" };
+    const first = await caller.photos.create(buildPhotoInput(location));
+    const second = await caller.photos.create(buildPhotoInput(location));
+
+    await Promise.all([
+      caller.photos.remove({ id: first.id }),
+      caller.photos.remove({ id: second.id }),
+    ]);
+
+    expect(await db.select().from(citySets)).toEqual([]);
+    expect(await db.select().from(photos)).toEqual([]);
+  });
+
   it("replaces a deleted cover with a public favorite in the same region", async () => {
     const caller = createAuthedCaller();
     const location = { country: "Japan", countryCode: "JP", region: "Tokyo" };
