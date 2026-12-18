@@ -4,6 +4,7 @@ import { trpc } from "@/trpc/server";
 import { getQueryClient } from "@/trpc/server";
 import { RetryErrorBoundary } from "@/components/retry-error-boundary";
 import { PostView } from "@/modules/posts/ui/views/post-view";
+import { getSession } from "@/modules/auth/lib/get-session";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 
 type Props = {
@@ -46,7 +47,7 @@ const Page = async ({ params }: Props) => {
     <HydrationBoundary state={dehydrate(queryClient)}>
       <RetryErrorBoundary>
         <Suspense fallback={<p>Loading...</p>}>
-          <PostView slug={decodedSlug} />
+          <PostView slug={decodedSlug} userId={(await getSession())?.user.id} />
         </Suspense>
       </RetryErrorBoundary>
     </HydrationBoundary>

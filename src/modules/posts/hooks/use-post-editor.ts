@@ -8,6 +8,7 @@ import { useTRPC } from "@/trpc/client";
 import { postFormSchema, type PostFormValues } from "../schemas";
 import type { PostGetOne } from "../types";
 import { useUnsavedChanges } from "./use-unsaved-changes";
+import { usePostDraft } from "./use-post-draft";
 
 function getFormValues(post?: PostGetOne): PostFormValues {
   return {
@@ -21,7 +22,7 @@ function getFormValues(post?: PostGetOne): PostFormValues {
   };
 }
 
-export function usePostEditor(post?: PostGetOne) {
+export function usePostEditor(post?: PostGetOne, userId?: string) {
   const trpc = useTRPC();
   const client = useQueryClient();
   const router = useRouter();
@@ -36,10 +37,12 @@ export function usePostEditor(post?: PostGetOne) {
   const visibility = useWatch({ control: form.control, name: "visibility" });
   const { isDirty } = form.formState;
   const isUploading = coverUploading || contentUploading;
-  const confirmLeave = useUnsavedChanges(isDirty || isUploading);
+  const navigation = useUnsavedChanges(isDirty || isUploading);
+  const recovery = usePostDraft(form, userId, post?.id);
 
   async function onSuccess(saved: PostGetOne) {
     form.reset(getFormValues(saved));
+    recovery.clear();
     setHasSaved(true);
     toast.success(
       post ? "Post updated successfully" : "Post created successfully",
@@ -77,20 +80,21 @@ export function usePostEditor(post?: PostGetOne) {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s")
         return;
       event.preventDefault();
-      if (!busy && !event.repeat) formRef.current?.requestSubmit();
+      if (!busy && !event.repeat && !recovery.draft && !navigation.open)
+        formRef.current?.requestSubmit();
     }
     window.addEventListener("keydown", save);
     return () => window.removeEventListener("keydown", save);
-  }, [busy]);
+  }, [busy, recovery.draft, navigation.open]);
 
   const onSubmit = form.handleSubmit((values) => {
-    if (busy) return;
+    if (busy || recovery.draft || navigation.open) return;
     if (post) update.mutate({ ...values, id: post.id });
     else create.mutate(values);
   });
 
   function onBack() {
-    if (!busy && confirmLeave()) router.push("/dashboard/posts");
+    if (!busy) navigation.back();
   }
 
   return {
@@ -98,6 +102,8 @@ export function usePostEditor(post?: PostGetOne) {
     formRef,
     onSubmit,
     onBack,
+    navigation,
+    recovery,
     setCoverUploading,
     setContentUploading,
     isPending,

@@ -1,6 +1,17 @@
 "use client";
 
 import { Form } from "@/components/ui/form";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { usePostEditor } from "../../hooks/use-post-editor";
 import type { PostGetOne } from "../../types";
 import { PostContentEditor } from "./post-content-editor";
@@ -10,21 +21,60 @@ import { PostSettingsPanel } from "./post-settings-panel";
 
 interface PostFormProps {
   post?: PostGetOne;
+  userId?: string;
 }
 
-export const PostForm = ({ post }: PostFormProps) => {
+export const PostForm = ({ post, userId }: PostFormProps) => {
   const {
     form,
     formRef,
     onSubmit,
     onBack,
+    navigation,
+    recovery,
     isPending,
     publishing,
     setCoverUploading,
     setContentUploading,
-  } = usePostEditor(post);
+  } = usePostEditor(post, userId);
   return (
     <div className="mx-auto w-full max-w-[1400px] space-y-6 pb-24 xl:pb-0">
+      <AlertDialog open={!!recovery.draft}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Restore your local draft?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {recovery.draft?.values.title || "Untitled story"} ·{" "}
+              {recovery.draft && new Date(recovery.draft.savedAt).toLocaleString()}.
+              Restoring changes only this editor, not the saved story.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="outline" onClick={() => recovery.resolve(false)}>
+              Discard local draft
+            </Button>
+            <AlertDialogAction onClick={() => recovery.resolve(true)}>
+              Restore draft
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={navigation.open} onOpenChange={(open) => {
+        if (!open) navigation.cancel();
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave the editor?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Changes haven&apos;t been saved to the server. Leaving may interrupt uploads.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={navigation.leave}>Leave editor</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <PostEditorHeader
         editing={publishing.editing}
         visibility={publishing.visibility}
