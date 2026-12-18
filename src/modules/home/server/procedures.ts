@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { createTRPCRouter, publicProcedure } from "@/trpc/init";
 import { desc, eq, and } from "drizzle-orm";
-import { citySets, photos } from "@/db/schema";
+import { photos } from "@/db/schema";
+import { publicCitySets } from "@/modules/cities/server/public-city-sets";
 import { TRPCError } from "@trpc/server";
 import { db } from "@/db";
 import { CACHE_TAGS, createCachedQuery } from "@/lib/cache";
@@ -20,32 +21,8 @@ const getManyLikePhotosCached = createCachedQuery(
 );
 
 const getCitySetsCached = createCachedQuery(
-  async (limit: number) => {
-    return db
-      .select({
-        id: citySets.id,
-        country: citySets.country,
-        countryCode: citySets.countryCode,
-        city: citySets.city,
-        coverPhotoId: citySets.coverPhotoId,
-        coverPhoto: {
-          url: photos.url,
-          title: photos.title,
-          blurData: photos.blurData,
-        },
-      })
-      .from(citySets)
-      .innerJoin(
-        photos,
-        and(
-          eq(photos.id, citySets.coverPhotoId),
-          eq(photos.visibility, "public"),
-        ),
-      )
-      .orderBy(desc(citySets.updatedAt))
-      .limit(limit);
-  },
-  ["home.getCitySets"],
+  async (limit: number) => publicCitySets().limit(limit),
+  ["home.getCitySets.v2"],
   { tags: [CACHE_TAGS.photos] },
 );
 

@@ -1,4 +1,7 @@
-import { photos } from "@/db/schema";
+import { and, eq, inArray, notInArray, or } from "drizzle-orm";
+import { citySets, photos } from "@/db/schema";
+
+const regionalCountryCodes = ["JP", "TW"];
 
 export interface CitySetLocation {
   countryCode?: string | null;
@@ -7,7 +10,25 @@ export interface CitySetLocation {
 }
 
 export function usesRegionForCitySet(countryCode?: string | null) {
-  return countryCode === "JP" || countryCode === "TW";
+  return !!countryCode && regionalCountryCodes.includes(countryCode);
+}
+
+export function publicCityPhotoMatch() {
+  return and(
+    eq(photos.country, citySets.country),
+    eq(photos.countryCode, citySets.countryCode),
+    eq(photos.visibility, "public"),
+    or(
+      and(
+        inArray(citySets.countryCode, regionalCountryCodes),
+        eq(photos.region, citySets.city),
+      ),
+      and(
+        notInArray(citySets.countryCode, regionalCountryCodes),
+        eq(photos.city, citySets.city),
+      ),
+    ),
+  );
 }
 
 export function getCitySetName(location: CitySetLocation) {

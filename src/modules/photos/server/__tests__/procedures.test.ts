@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { photos, citySets } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSession } from "@/modules/auth/lib/get-session";
+import { publicCitySets } from "@/modules/cities/server/public-city-sets";
 
 // Clean up test data before each test
 beforeEach(async () => {
@@ -12,6 +13,36 @@ beforeEach(async () => {
 });
 
 describe("photos.create", () => {
+  it("shows a public regional cover even when the first photo was private", async () => {
+    const caller = createAuthedCaller();
+    const location = { country: "Japan", countryCode: "JP", region: "Tokyo" };
+    await caller.photos.create(
+      buildPhotoInput({ ...location, city: "Shibuya", visibility: "private" }),
+    );
+    expect(await publicCitySets()).toEqual([]);
+
+    const photo = await caller.photos.create(
+      buildPhotoInput({ ...location, city: "Shinjuku", url: "photos/public.jpg" }),
+    );
+    expect(await publicCitySets().limit(1)).toMatchObject([
+      {
+        city: "Tokyo",
+        coverPhotoId: photo.id,
+        coverPhoto: { url: photo.url },
+      },
+    ]);
+  });
+
+  it("keeps a public cover when a favorite is added", async () => {
+    const caller = createAuthedCaller();
+    const location = { country: "France", countryCode: "FR", city: "Paris" };
+    const first = await caller.photos.create(buildPhotoInput(location));
+    await caller.photos.create(
+      buildPhotoInput({ ...location, isFavorite: true }),
+    );
+    expect(await publicCitySets()).toMatchObject([{ coverPhotoId: first.id }]);
+  });
+
   it("should insert a photo and return it", async () => {
     const caller = createAuthedCaller();
     const input = buildPhotoInput();

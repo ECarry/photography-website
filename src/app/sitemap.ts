@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next";
-import { and, eq, inArray, notInArray, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { citySets, photos, posts } from "@/db/schema";
 import { getPublicImageUrl } from "@/lib/seo";
+import { publicCityPhotoMatch } from "@/modules/cities/city-set-location";
 import { getTravelCityPath } from "@/modules/travel/city-url";
 
 export const revalidate = 3600;
@@ -12,18 +13,6 @@ const siteUrl =
 const absoluteUrl = (path: string) => new URL(path, siteUrl).toString();
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const regionalCountryCodes = ["JP", "TW"];
-  const photoCityMatches = or(
-    and(
-      inArray(citySets.countryCode, regionalCountryCodes),
-      eq(photos.region, citySets.city),
-    ),
-    and(
-      notInArray(citySets.countryCode, regionalCountryCodes),
-      eq(photos.city, citySets.city),
-    ),
-  );
-
   const [publicPhotos, publicPosts, publicCityPhotos] = await Promise.all([
     db
       .select({
@@ -49,15 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         photoUpdatedAt: photos.updatedAt,
       })
       .from(citySets)
-      .innerJoin(
-        photos,
-        and(
-          eq(photos.country, citySets.country),
-          eq(photos.countryCode, citySets.countryCode),
-          eq(photos.visibility, "public"),
-          photoCityMatches,
-        ),
-      ),
+      .innerJoin(photos, publicCityPhotoMatch()),
   ]);
 
   const cityPages = new Map<string, { city: string; updatedAt: Date }>();

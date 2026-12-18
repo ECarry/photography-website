@@ -1,48 +1,29 @@
 import { z } from "zod";
 import { createTRPCRouter, publicProcedure } from "@/trpc/init";
-import { desc, eq, and } from "drizzle-orm";
+import { desc, eq, and, getTableColumns } from "drizzle-orm";
 import { citySets, photos } from "@/db/schema";
 import { TRPCError } from "@trpc/server";
 import { db } from "@/db";
 import { CACHE_TAGS, createCachedQuery } from "@/lib/cache";
 import { getCitySetPhotoNameColumn } from "@/modules/cities/city-set-location";
+import {
+  publicCityCovers,
+  publicCitySets,
+} from "@/modules/cities/server/public-city-sets";
 
 const getCitySetsCached = createCachedQuery(
-  async () => {
-    return db
-      .select({
-        id: citySets.id,
-        country: citySets.country,
-        countryCode: citySets.countryCode,
-        city: citySets.city,
-        coverPhotoId: citySets.coverPhotoId,
-        coverPhoto: {
-          url: photos.url,
-          title: photos.title,
-          blurData: photos.blurData,
-        },
-      })
-      .from(citySets)
-      .innerJoin(
-        photos,
-        and(
-          eq(photos.id, citySets.coverPhotoId),
-          eq(photos.visibility, "public"),
-        ),
-      )
-      .orderBy(desc(citySets.updatedAt));
-  },
-  ["travel.getCitySets"],
+  async () => publicCitySets(),
+  ["travel.getCitySets.v2"],
   { tags: [CACHE_TAGS.photos] },
 );
 
 const getOneCached = createCachedQuery(
   async (citySetId: string) => {
-    // Get city set info
+    const covers = publicCityCovers(citySetId);
     const [citySet] = await db
-      .select()
+      .select({ ...getTableColumns(citySets), coverPhotoId: covers.photoId })
       .from(citySets)
-      .where(eq(citySets.id, citySetId));
+      .innerJoin(covers, eq(covers.citySetId, citySets.id));
 
     if (!citySet) {
       return null;
@@ -78,7 +59,7 @@ const getOneCached = createCachedQuery(
       photos: cityPhotos,
     };
   },
-  ["travel.getOne"],
+  ["travel.getOne.v2"],
   { tags: [CACHE_TAGS.photos] },
 );
 
