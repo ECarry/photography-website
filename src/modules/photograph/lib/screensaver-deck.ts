@@ -42,17 +42,59 @@ export function createDeck<T extends { url: string }>(
     return { columns: 1, cells: order.slice(0, 1), order, remaining: [] };
   }
 
-  const cells = order.slice(0, columns * rows);
+  return resizeDeck(
+    { order, cells: [], columns, remaining: [] },
+    columns,
+    rows,
+  );
+}
+
+export function resizeDeck<T extends { url: string }>(
+  current: PhotoDeck<T>,
+  columns: number,
+  rows: number,
+): PhotoDeck<T> {
+  const { order } = current;
+  const capacity = columns * rows;
+  if (
+    order.length <= 2 ||
+    (current.columns === columns && current.cells.length === capacity)
+  )
+    return current;
+
+  const cells = new Array<T>(capacity);
   const deck: PhotoDeck<T> = { cells, order, columns, remaining: [] };
-  const counts = new Map(order.map((photo) => [photo, 1]));
-  while (cells.length < columns * rows) {
-    // Only the top and left neighbors are filled, leaving at least one choice.
-    const choices = order.filter((photo) => fits(deck, cells.length, photo));
-    const min = Math.min(...choices.map((photo) => counts.get(photo)!));
-    const leastUsed = choices.filter((photo) => counts.get(photo) === min);
-    const photo = leastUsed[Math.floor(Math.random() * leastUsed.length)];
-    cells.push(photo);
-    counts.set(photo, min + 1);
+  const counts = new Map<T, number>();
+  // Reserve the overlap before filling new columns, so a wider first row
+  // cannot take a photo that belongs to a later row.
+  current.cells.forEach((photo, index) => {
+    const row = Math.floor(index / current.columns);
+    const col = index % current.columns;
+    if (row >= rows || col >= columns) return;
+    if (capacity <= order.length && counts.has(photo)) return;
+    cells[row * columns + col] = photo;
+    counts.set(photo, (counts.get(photo) ?? 0) + 1);
+  });
+
+  const unused = order.filter((photo) => !counts.has(photo));
+  const retired = new Set(current.cells.filter((photo) => !counts.has(photo)));
+  if (retired.size) {
+    // Shrinking the wall should not put just-hidden photos ahead of unseen ones.
+    deck.order = [...order.filter((photo) => !retired.has(photo)), ...retired];
+  }
+  let cursor = 0;
+  for (let index = 0; index < capacity; index++) {
+    if (cells[index]) continue;
+    let photo = unused[cursor++];
+    if (!photo) {
+      // With no spare left, new slots have at most a top and left neighbor.
+      const choices = order.filter((entry) => fits(deck, index, entry));
+      const min = Math.min(...choices.map((entry) => counts.get(entry)!));
+      const leastUsed = choices.filter((entry) => counts.get(entry) === min);
+      photo = leastUsed[Math.floor(Math.random() * leastUsed.length)];
+    }
+    cells[index] = photo;
+    counts.set(photo, (counts.get(photo) ?? 0) + 1);
   }
   return deck;
 }

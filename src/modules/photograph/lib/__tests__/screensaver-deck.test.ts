@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createDeck, finishFlip, nextFlip } from "../screensaver-deck";
+import {
+  createDeck,
+  finishFlip,
+  nextFlip,
+  resizeDeck,
+} from "../screensaver-deck";
 
 function photos(count: number) {
   return Array.from({ length: count }, (_, i) => ({ url: `${i}.jpg` }));
@@ -62,6 +67,34 @@ describe("screensaver photo rotation", () => {
     const next = nextFlip(retry)!;
     expect(next.photo).not.toBe(failed.photo);
     expect(nextFlip(finishFlip(retry, next, true))?.photo).toBe(failed.photo);
+  });
+
+  it("retains the same grid positions and only fills new slots on resize", () => {
+    const deck = createDeck(photos(50), 8, 4);
+    const playing = finishFlip(deck, nextFlip(deck)!, true);
+    expect(resizeDeck(playing, 8, 4)).toBe(playing);
+    const larger = resizeDeck(playing, 9, 5);
+    for (let row = 0; row < 4; row++) {
+      expect(larger.cells.slice(row * 9, row * 9 + 8)).toEqual(
+        playing.cells.slice(row * 8, row * 8 + 8),
+      );
+    }
+    expect(new Set(larger.cells).size).toBe(45);
+    const smaller = resizeDeck(larger, 8, 4);
+    expect(smaller.cells).toEqual(playing.cells);
+    expect(larger.cells).not.toContain(nextFlip(smaller)?.photo);
+  });
+
+  it("removes duplicates when a smaller grid can fit distinct photos", () => {
+    const wide = createDeck(photos(10), 8, 4);
+    const narrow = resizeDeck(wide, 2, 4);
+    expect(new Set(narrow.cells).size).toBe(8);
+    const expanded = resizeDeck(narrow, 8, 4);
+    expect(expanded.cells).toHaveLength(32);
+    for (const [i, photo] of expanded.cells.entries()) {
+      expect(photo).not.toBe(expanded.cells[i - 8]);
+      if (i % 8) expect(photo).not.toBe(expanded.cells[i - 1]);
+    }
   });
 
   it("doesn't manufacture repeats in an empty or tiny library", () => {

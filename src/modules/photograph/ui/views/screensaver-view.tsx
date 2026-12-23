@@ -2,7 +2,13 @@
 
 import { useTRPC } from "@/trpc/client";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState, useEffect, useCallback, useEffectEvent } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useEffectEvent,
+  useRef,
+} from "react";
 import {
   ScreensaverTile,
   type TilePhoto,
@@ -14,12 +20,19 @@ import {
   createDeck,
   finishFlip,
   nextFlip,
+  resizeDeck,
   type PhotoDeck,
   type PhotoFlip,
 } from "../../lib/screensaver-deck";
+import { screensaverGrid } from "../../lib/screensaver-grid";
 
-const FIXED_ROWS = 4;
 const FLIP_INTERVAL = 2000;
+
+interface Wall {
+  source: TilePhoto[];
+  deck: PhotoDeck<TilePhoto>;
+  grid: ReturnType<typeof screensaverGrid>;
+}
 
 export const ScreensaverView = () => {
   const trpc = useTRPC();
@@ -27,45 +40,42 @@ export const ScreensaverView = () => {
     trpc.discover.getScreensaverPhotos.queryOptions(),
   );
 
-  const [deck, setDeck] = useState<PhotoDeck<TilePhoto> | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [wall, setWall] = useState<Wall | null>(null);
+  const deck = wall?.deck;
   const [flip, setFlip] = useState<PhotoFlip<TilePhoto> | null>(null);
-  const [cellSize, setCellSize] = useState(0);
   const [showControls, setShowControls] = useState(false);
   const [showModal, setShowModal] = useState(false);
-  const [rows, setRows] = useState(FIXED_ROWS);
+  const [rows, setRows] = useState<number | null>(null);
   const [flipInterval, setFlipInterval] = useState(FLIP_INTERVAL);
   const [mouseTimeout, setMouseTimeout] = useState<NodeJS.Timeout | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  const fitWall = useEffectEvent((width: number, height: number) => {
+    if (!width || !height || !data.length) return;
+    const previous = wall?.source === data ? wall.deck : null;
+    const count =
+      previous?.order.length ?? new Set(data.map((photo) => photo.url)).size;
+    const grid = screensaverGrid(width, height, count, rows);
+    const next = previous
+      ? resizeDeck(previous, grid.columns, grid.rows)
+      : createDeck(data, grid.columns, grid.rows);
+    if (next !== previous) setFlip(null);
+    setWall((current) =>
+      next === previous && current
+        ? { ...current, grid }
+        : { source: data, grid, deck: next },
+    );
+  });
+
   useEffect(() => {
-    if (!data || data.length === 0 || typeof window === "undefined") return;
-
-    const initializeGrid = () => {
-      // Fixed rows, calculate cell size based on screen height
-      const calculatedCellSize = window.innerHeight / rows;
-      const cols = Math.max(
-        1,
-        Math.ceil(window.innerWidth / calculatedCellSize),
-      );
-      const next = createDeck(data, cols, rows);
-      setCellSize(
-        next.cells.length === 1
-          ? Math.max(window.innerWidth, window.innerHeight)
-          : calculatedCellSize,
-      );
-      setFlip(null);
-      setDeck(next);
-    };
-
-    initializeGrid();
-
-    // Re-initialize on window resize
-    const handleResize = () => {
-      initializeGrid();
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    const element = viewport.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      fitWall(element.clientWidth, element.clientHeight);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [data, rows]);
 
   const flipRandomCell = useEffectEvent(() => {
@@ -75,11 +85,18 @@ export const ScreensaverView = () => {
 
   const handleFinish = useCallback(
     (completed: boolean) => {
-      if (flip)
-        setDeck((current) => current && finishFlip(current, flip, completed));
+      if (flip) {
+        setWall((current) => {
+          if (!current || current.deck !== deck) return current;
+          return {
+            ...current,
+            deck: finishFlip(current.deck, flip, completed),
+          };
+        });
+      }
       setFlip(null);
     },
-    [flip],
+    [deck, flip],
   );
 
   const canFlip = data.length > 1 && !!deck && deck.order.length > 1;
@@ -117,7 +134,7 @@ export const ScreensaverView = () => {
     };
   }, [mouseTimeout]);
 
-  const handleApply = (newRows: number, newFlipInterval: number) => {
+  const handleApply = (newRows: number | null, newFlipInterval: number) => {
     setRows(newRows);
     setFlipInterval(newFlipInterval);
     setShowModal(false);
@@ -150,11 +167,13 @@ export const ScreensaverView = () => {
       </div>
     );
   }
-  if (!deck) return null;
-  const single = deck.cells.length === 1;
+  const single = wall?.grid.rows === 1;
 
   return (
-    <div className="fixed inset-0 bg-black overflow-hidden flex items-center justify-center">
+    <div
+      ref={viewport}
+      className="fixed inset-0 flex h-dvh items-center justify-center overflow-hidden bg-black"
+    >
       {showControls && (
         <div className="fixed top-8 right-8 z-50 flex gap-2">
           <Button
@@ -176,37 +195,40 @@ export const ScreensaverView = () => {
         </div>
       )}
 
-      <ScreensaverSettingsModal
-        isOpen={showModal}
-        rows={rows}
-        flipInterval={flipInterval}
-        onClose={() => setShowModal(false)}
-        onApply={handleApply}
-      />
+      {showModal && wall && (
+        <ScreensaverSettingsModal
+          rows={rows}
+          autoRows={wall.grid.autoRows}
+          flipInterval={flipInterval}
+          onClose={() => setShowModal(false)}
+          onApply={handleApply}
+        />
+      )}
 
-      <div
-        className="relative"
-        style={{
-          display: "grid",
-          gridTemplateColumns: single
-            ? "100vw"
-            : `repeat(${deck.columns}, ${cellSize}px)`,
-          gridTemplateRows: single
-            ? "100dvh"
-            : `repeat(${rows}, ${cellSize}px)`,
-        }}
-      >
-        {deck.cells.map((photo, index) => (
-          <ScreensaverTile
-            key={index}
-            size={cellSize}
-            single={single}
-            photo={photo}
-            incoming={flip?.index === index ? flip.photo : undefined}
-            onFinish={handleFinish}
-          />
-        ))}
-      </div>
+      {wall && deck && (
+        <div
+          className="relative grid shrink-0"
+          style={{
+            gridTemplateColumns: single
+              ? "100vw"
+              : `repeat(${deck.columns}, ${wall.grid.size}px)`,
+            gridTemplateRows: single
+              ? "100dvh"
+              : `repeat(${wall.grid.rows}, ${wall.grid.size}px)`,
+          }}
+        >
+          {deck.cells.map((photo, index) => (
+            <ScreensaverTile
+              key={`${Math.floor(index / deck.columns)}:${index % deck.columns}`}
+              size={wall.grid.size}
+              single={single}
+              photo={photo}
+              incoming={flip?.index === index ? flip.photo : undefined}
+              onFinish={handleFinish}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 };

@@ -9,16 +9,16 @@ import {
 import { Button } from "@/components/ui/button";
 
 interface ScreensaverSettingsModalProps {
-  isOpen: boolean;
-  rows: number;
+  rows: number | null;
+  autoRows: number;
   flipInterval: number;
   onClose: () => void;
-  onApply: (rows: number, flipInterval: number) => void;
+  onApply: (rows: number | null, flipInterval: number) => void;
 }
 
 export const ScreensaverSettingsModal = ({
-  isOpen,
   rows,
+  autoRows,
   flipInterval,
   onClose,
   onApply,
@@ -30,40 +30,58 @@ export const ScreensaverSettingsModal = ({
     onApply(tempRows, tempFlipInterval);
   };
 
-  const handleCancel = () => {
-    setTempRows(rows);
-    setTempFlipInterval(flipInterval);
-    onClose();
-  };
-
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="sm:max-w-[500px] bg-gray-900/95 border-gray-800 backdrop-blur-sm">
         <DialogHeader>
           <DialogTitle className="text-white">Screensaver Settings</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6 py-4">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <label className="text-white text-base font-medium">Rows:</label>
-              <span className="text-white text-base">{tempRows}</span>
+          {autoRows > 1 && (
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <label
+                  htmlFor="screensaver-rows"
+                  className="text-base font-medium text-white"
+                >
+                  Rows: {tempRows ?? autoRows}
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={tempRows === null}
+                  onClick={() =>
+                    setTempRows(tempRows === null ? autoRows : null)
+                  }
+                  className="text-gray-300 hover:bg-white/10 hover:text-white aria-pressed:bg-blue-600 aria-pressed:text-white"
+                >
+                  Auto
+                </Button>
+              </div>
+              <input
+                id="screensaver-rows"
+                type="range"
+                min="2"
+                max="8"
+                value={tempRows ?? autoRows}
+                onChange={(e) => setTempRows(Number(e.target.value))}
+                className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                style={{ accentColor: "#3B82F6" }}
+              />
+              <div className="flex justify-between text-gray-400 text-xs mt-2">
+                <span>2</span>
+                <span>5</span>
+                <span>8</span>
+              </div>
             </div>
-            <input
-              type="range"
-              min="2"
-              max="8"
-              value={tempRows}
-              onChange={(e) => setTempRows(Number(e.target.value))}
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-              style={{ accentColor: "#3B82F6" }}
-            />
-            <div className="flex justify-between text-gray-400 text-xs mt-2">
-              <span>2</span>
-              <span>5</span>
-              <span>8</span>
-            </div>
-          </div>
+          )}
 
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -96,7 +114,7 @@ export const ScreensaverSettingsModal = ({
         <DialogFooter className="gap-2">
           <Button
             variant="outline"
-            onClick={handleCancel}
+            onClick={onClose}
             className="flex-1 bg-gray-700/80 border-gray-600 text-white hover:bg-gray-700 hover:text-white"
           >
             Cancel
