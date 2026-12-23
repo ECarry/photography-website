@@ -2,32 +2,31 @@
 
 import { useTRPC } from "@/trpc/client";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState, useEffect, useCallback } from "react";
-import BlurImage from "@/components/blur-image";
-import { keyToUrl } from "@/modules/s3/lib/key-to-url";
+import { useState, useEffect, useCallback, useEffectEvent } from "react";
+import {
+  ScreensaverTile,
+  type TilePhoto,
+} from "../components/screensaver-tile";
 import { ScreensaverSettingsModal } from "@/modules/photograph/ui/components/screensaver-settings-modal";
 import { Button } from "@/components/ui/button";
 import { Settings, Maximize, Minimize } from "lucide-react";
 
-interface GridCell {
+interface Flip {
   index: number;
-  currentPhotoIndex: number;
-  nextPhotoIndex: number;
-  rotationDegree: number;
-  isAnimating: boolean;
+  photo: TilePhoto;
 }
 
 const FIXED_ROWS = 4;
-const FLIP_DURATION = 2000;
 const FLIP_INTERVAL = 2000;
 
 export const ScreensaverView = () => {
   const trpc = useTRPC();
   const { data } = useSuspenseQuery(
-    trpc.discover.getScreensaverPhotos.queryOptions()
+    trpc.discover.getScreensaverPhotos.queryOptions(),
   );
 
-  const [gridCells, setGridCells] = useState<GridCell[]>([]);
+  const [gridCells, setGridCells] = useState<TilePhoto[]>([]);
+  const [flip, setFlip] = useState<Flip | null>(null);
   const [gridSize, setGridSize] = useState({ cols: 0, rows: 0 });
   const [cellSize, setCellSize] = useState(0);
   const [showControls, setShowControls] = useState(false);
@@ -49,14 +48,12 @@ export const ScreensaverView = () => {
       const cols = Math.ceil(window.innerWidth / calculatedCellSize) + 2;
       const totalCells = cols * rows;
 
-      const cells: GridCell[] = Array.from({ length: totalCells }, (_, i) => ({
-        index: i,
-        currentPhotoIndex: Math.floor(Math.random() * data.length),
-        nextPhotoIndex: Math.floor(Math.random() * data.length),
-        rotationDegree: 0,
-        isAnimating: false,
-      }));
+      const cells = Array.from(
+        { length: totalCells },
+        () => data[Math.floor(Math.random() * data.length)],
+      );
 
+      setFlip(null);
       setGridCells(cells);
       setGridSize({ cols, rows });
     };
@@ -72,67 +69,43 @@ export const ScreensaverView = () => {
     return () => window.removeEventListener("resize", handleResize);
   }, [data, rows]);
 
-  // Random flip animation
-  const flipRandomCell = useCallback(() => {
-    if (gridCells.length === 0 || !data) return;
-
-    setGridCells((prev) => {
-      const notAnimating = prev.filter((cell) => !cell.isAnimating);
-      if (notAnimating.length === 0) return prev;
-
-      const randomCell =
-        notAnimating[Math.floor(Math.random() * notAnimating.length)];
-
-      return prev.map((cell) => {
-        if (cell.index !== randomCell.index) return cell;
-
-        const isBackFaceHidden = (cell.rotationDegree / 180) % 2 === 0;
-
-        return {
-          ...cell,
-          isAnimating: true,
-          rotationDegree: cell.rotationDegree + 180,
-          currentPhotoIndex: isBackFaceHidden
-            ? cell.currentPhotoIndex
-            : Math.floor(Math.random() * data.length),
-          nextPhotoIndex: isBackFaceHidden
-            ? Math.floor(Math.random() * data.length)
-            : cell.nextPhotoIndex,
-        };
+  const flipRandomCell = useEffectEvent(() => {
+    if (flip || document.hidden || !gridCells.length || data.length < 2) return;
+    // Exclude the two overflow columns outside the centered wall.
+    const row = Math.floor(Math.random() * gridSize.rows);
+    const col = 1 + Math.floor(Math.random() * (gridSize.cols - 2));
+    const index = row * gridSize.cols + col;
+    const candidates = data.filter((photo) => photo.id !== gridCells[index].id);
+    if (candidates.length) {
+      setFlip({
+        index,
+        photo: candidates[Math.floor(Math.random() * candidates.length)],
       });
-    });
+    }
+  });
 
-    const timeoutId = setTimeout(() => {
-      setGridCells((prev) =>
-        prev.map((cell) =>
-          cell.isAnimating
-            ? {
-                ...cell,
-                isAnimating: false,
-              }
-            : cell
-        )
-      );
-    }, FLIP_DURATION);
-
-    return timeoutId;
-  }, [data, gridCells.length]);
+  const finishFlip = useCallback(
+    (completed: boolean) => {
+      if (completed && flip) {
+        setGridCells((cells) =>
+          cells.map((photo, index) =>
+            index === flip.index ? flip.photo : photo,
+          ),
+        );
+      }
+      setFlip(null);
+    },
+    [flip],
+  );
 
   useEffect(() => {
-    if (gridCells.length === 0) return;
-
-    const timeoutIds: NodeJS.Timeout[] = [];
-
-    const interval = setInterval(() => {
-      const timeoutId = flipRandomCell();
-      if (timeoutId) timeoutIds.push(timeoutId);
-    }, flipInterval);
-
-    return () => {
-      clearInterval(interval);
-      timeoutIds.forEach((id) => clearTimeout(id));
-    };
-  }, [flipRandomCell, gridCells.length, flipInterval]);
+    if (gridCells.length === 0 || data.length < 2) return;
+    const interval = window.setInterval(
+      () => flipRandomCell(),
+      Math.max(500, flipInterval),
+    );
+    return () => window.clearInterval(interval);
+  }, [data.length, gridCells.length, flipInterval]);
 
   useEffect(() => {
     const handleMouseMove = () => {
@@ -185,7 +158,7 @@ export const ScreensaverView = () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
-  if (!data || gridCells.length === 0) return null;
+  if (!data.length || gridCells.length === 0) return null;
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden flex items-center justify-center">
@@ -227,63 +200,15 @@ export const ScreensaverView = () => {
           height: "100vh",
         }}
       >
-        {gridCells.map((cell) => {
-          const currentPhoto = data[cell.currentPhotoIndex];
-          const nextPhoto = data[cell.nextPhotoIndex];
-
-          return (
-            <div
-              key={cell.index}
-              className="relative"
-              style={{
-                width: `${cellSize}px`,
-                height: `${cellSize}px`,
-                perspective: "1000px",
-              }}
-            >
-              <div
-                className="relative w-full h-full transition-transform ease-in-out"
-                style={{
-                  transformStyle: "preserve-3d",
-                  transform: `rotateY(${cell.rotationDegree}deg)`,
-                  transitionDuration: `${FLIP_DURATION}ms`,
-                }}
-              >
-                <div
-                  className="absolute inset-0"
-                  style={{
-                    backfaceVisibility: "hidden",
-                  }}
-                >
-                  <BlurImage
-                    src={keyToUrl(currentPhoto.url)}
-                    alt={currentPhoto.title}
-                    width={cellSize}
-                    height={cellSize}
-                    blurhash={currentPhoto.blurData}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div
-                  className="absolute inset-0"
-                  style={{
-                    backfaceVisibility: "hidden",
-                    transform: "rotateY(180deg)",
-                  }}
-                >
-                  <BlurImage
-                    src={keyToUrl(nextPhoto.url)}
-                    alt={nextPhoto.title}
-                    width={cellSize}
-                    height={cellSize}
-                    blurhash={nextPhoto.blurData}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
+        {gridCells.map((photo, index) => (
+          <ScreensaverTile
+            key={index}
+            size={cellSize}
+            photo={photo}
+            incoming={flip?.index === index ? flip.photo : undefined}
+            onFinish={finishFlip}
+          />
+        ))}
       </div>
     </div>
   );

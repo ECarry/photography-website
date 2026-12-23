@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, memo } from "react";
+import { useEffect, useMemo, useState, memo, type Ref } from "react";
 import Image, { ImageProps } from "next/image";
 import { Blurhash } from "react-blurhash";
 
 interface BlurImageProps
   extends Omit<ImageProps, "onLoad" | "onLoadingComplete" | "priority"> {
   blurhash: string;
+  imageRef?: Ref<HTMLImageElement>;
 }
 
 /**
@@ -29,6 +30,7 @@ const BlurImageInner = function BlurImageInner({
   fill,
   className,
   blurhash,
+  imageRef,
   ...props
 }: BlurImageProps) {
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -70,6 +72,7 @@ const BlurImageInner = function BlurImageInner({
         </div>
       )}
       <Image
+        ref={imageRef}
         src={src}
         alt={alt}
         width={width}
