@@ -10,11 +10,13 @@ import {
 import { ScreensaverSettingsModal } from "@/modules/photograph/ui/components/screensaver-settings-modal";
 import { Button } from "@/components/ui/button";
 import { Settings, Maximize, Minimize } from "lucide-react";
-
-interface Flip {
-  index: number;
-  photo: TilePhoto;
-}
+import {
+  createDeck,
+  finishFlip,
+  nextFlip,
+  type PhotoDeck,
+  type PhotoFlip,
+} from "../../lib/screensaver-deck";
 
 const FIXED_ROWS = 4;
 const FLIP_INTERVAL = 2000;
@@ -25,9 +27,8 @@ export const ScreensaverView = () => {
     trpc.discover.getScreensaverPhotos.queryOptions(),
   );
 
-  const [gridCells, setGridCells] = useState<TilePhoto[]>([]);
-  const [flip, setFlip] = useState<Flip | null>(null);
-  const [gridSize, setGridSize] = useState({ cols: 0, rows: 0 });
+  const [deck, setDeck] = useState<PhotoDeck<TilePhoto> | null>(null);
+  const [flip, setFlip] = useState<PhotoFlip<TilePhoto> | null>(null);
   const [cellSize, setCellSize] = useState(0);
   const [showControls, setShowControls] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -42,20 +43,18 @@ export const ScreensaverView = () => {
     const initializeGrid = () => {
       // Fixed rows, calculate cell size based on screen height
       const calculatedCellSize = window.innerHeight / rows;
-      setCellSize(calculatedCellSize);
-
-      // Calculate cols - allow extra columns for horizontal overflow
-      const cols = Math.ceil(window.innerWidth / calculatedCellSize) + 2;
-      const totalCells = cols * rows;
-
-      const cells = Array.from(
-        { length: totalCells },
-        () => data[Math.floor(Math.random() * data.length)],
+      const cols = Math.max(
+        1,
+        Math.ceil(window.innerWidth / calculatedCellSize),
       );
-
+      const next = createDeck(data, cols, rows);
+      setCellSize(
+        next.cells.length === 1
+          ? Math.max(window.innerWidth, window.innerHeight)
+          : calculatedCellSize,
+      );
       setFlip(null);
-      setGridCells(cells);
-      setGridSize({ cols, rows });
+      setDeck(next);
     };
 
     initializeGrid();
@@ -70,42 +69,28 @@ export const ScreensaverView = () => {
   }, [data, rows]);
 
   const flipRandomCell = useEffectEvent(() => {
-    if (flip || document.hidden || !gridCells.length || data.length < 2) return;
-    // Exclude the two overflow columns outside the centered wall.
-    const row = Math.floor(Math.random() * gridSize.rows);
-    const col = 1 + Math.floor(Math.random() * (gridSize.cols - 2));
-    const index = row * gridSize.cols + col;
-    const candidates = data.filter((photo) => photo.id !== gridCells[index].id);
-    if (candidates.length) {
-      setFlip({
-        index,
-        photo: candidates[Math.floor(Math.random() * candidates.length)],
-      });
-    }
+    if (flip || document.hidden || !deck) return;
+    setFlip(nextFlip(deck));
   });
 
-  const finishFlip = useCallback(
+  const handleFinish = useCallback(
     (completed: boolean) => {
-      if (completed && flip) {
-        setGridCells((cells) =>
-          cells.map((photo, index) =>
-            index === flip.index ? flip.photo : photo,
-          ),
-        );
-      }
+      if (flip)
+        setDeck((current) => current && finishFlip(current, flip, completed));
       setFlip(null);
     },
     [flip],
   );
 
+  const canFlip = data.length > 1 && !!deck && deck.order.length > 1;
   useEffect(() => {
-    if (gridCells.length === 0 || data.length < 2) return;
+    if (!canFlip) return;
     const interval = window.setInterval(
       () => flipRandomCell(),
       Math.max(500, flipInterval),
     );
     return () => window.clearInterval(interval);
-  }, [data.length, gridCells.length, flipInterval]);
+  }, [canFlip, flipInterval]);
 
   useEffect(() => {
     const handleMouseMove = () => {
@@ -158,7 +143,15 @@ export const ScreensaverView = () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
-  if (!data.length || gridCells.length === 0) return null;
+  if (!data.length) {
+    return (
+      <div className="fixed inset-0 grid place-items-center bg-black text-sm text-white/60">
+        No public photos yet
+      </div>
+    );
+  }
+  if (!deck) return null;
+  const single = deck.cells.length === 1;
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden flex items-center justify-center">
@@ -195,18 +188,22 @@ export const ScreensaverView = () => {
         className="relative"
         style={{
           display: "grid",
-          gridTemplateColumns: `repeat(${gridSize.cols}, ${cellSize}px)`,
-          gridTemplateRows: `repeat(${gridSize.rows}, ${cellSize}px)`,
-          height: "100vh",
+          gridTemplateColumns: single
+            ? "100vw"
+            : `repeat(${deck.columns}, ${cellSize}px)`,
+          gridTemplateRows: single
+            ? "100dvh"
+            : `repeat(${rows}, ${cellSize}px)`,
         }}
       >
-        {gridCells.map((photo, index) => (
+        {deck.cells.map((photo, index) => (
           <ScreensaverTile
             key={index}
             size={cellSize}
+            single={single}
             photo={photo}
             incoming={flip?.index === index ? flip.photo : undefined}
-            onFinish={finishFlip}
+            onFinish={handleFinish}
           />
         ))}
       </div>

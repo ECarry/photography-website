@@ -13,6 +13,7 @@ interface Props {
   photo: TilePhoto;
   incoming?: TilePhoto;
   size: number;
+  single?: boolean;
   onFinish: (completed: boolean) => void;
 }
 
@@ -35,7 +36,13 @@ const lightFrames = [
   { offset: 1, opacity: 0 },
 ];
 
-export function ScreensaverTile({ photo, incoming, size, onFinish }: Props) {
+export function ScreensaverTile({
+  photo,
+  incoming,
+  size,
+  single,
+  onFinish,
+}: Props) {
   const card = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLImageElement>(null);
 
@@ -123,9 +130,9 @@ export function ScreensaverTile({ photo, incoming, size, onFinish }: Props) {
               alt={face.title}
               blurhash={face.blurData}
               fill
-              sizes={`${Math.ceil(size)}px`}
+              sizes={single ? "100vw" : `${Math.ceil(size)}px`}
               loading={index === 1 ? "eager" : "lazy"}
-              className="object-cover"
+              className={single ? "object-contain" : "object-cover"}
             />
             {incoming && (
               <div
