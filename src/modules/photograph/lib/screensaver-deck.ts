@@ -3,6 +3,7 @@ export interface PhotoDeck<T> {
   order: T[];
   columns: number;
   remaining: number[];
+  recent?: number[];
 }
 
 export interface PhotoFlip<T> {
@@ -99,19 +100,41 @@ export function resizeDeck<T extends { url: string }>(
   return deck;
 }
 
-export function nextFlip<T>(deck: PhotoDeck<T>): PhotoFlip<T> | null {
-  const { order, cells } = deck;
+export function nextFlip<T>(
+  deck: PhotoDeck<T>,
+  protectedIndex = -1,
+  avoidDuplicates = true,
+): PhotoFlip<T> | null {
+  const { order, cells, columns, recent = [] } = deck;
   if (order.length < 2) return null;
+  const last = recent[0];
+  function penalty(i: number) {
+    const age = recent.indexOf(i);
+    if (age >= 0) return 5 - age;
+    if (last === undefined) return 0;
+    const dx = Math.abs((i % columns) - (last % columns));
+    const dy = Math.abs(Math.floor(i / columns) - Math.floor(last / columns));
+    return dx + dy <= 1 ? 1 : 0;
+  }
+  const available = cells.map((_, i) => i).filter((i) => i !== protectedIndex);
+  if (!available.length) return null;
+  const ranked = shuffle(available).sort((a, b) => penalty(a) - penalty(b));
+  if (!avoidDuplicates) {
+    const index = ranked[0];
+    const choices = order.filter((p) => p !== cells[index]);
+    return {
+      index,
+      photo: choices[Math.floor(Math.random() * choices.length)],
+    };
+  }
   const counts = new Map<T, number>();
   for (const photo of cells) counts.set(photo, (counts.get(photo) ?? 0) + 1);
 
   const unseen = order.find((photo) => !counts.has(photo));
   if (unseen && counts.size === cells.length) {
     // Visit every slot before starting a fresh round, even with one spare.
-    const slots = deck.remaining;
-    const index = slots.length
-      ? slots[Math.floor(Math.random() * slots.length)]
-      : Math.floor(Math.random() * cells.length);
+    const pending = new Set(deck.remaining);
+    const index = ranked.find((i) => pending.has(i)) ?? ranked[0];
     return { index, photo: unseen };
   }
 
@@ -121,7 +144,7 @@ export function nextFlip<T>(deck: PhotoDeck<T>): PhotoFlip<T> | null {
   const candidates = unseen
     ? [unseen]
     : [...order].sort((a, b) => frequency(a) - frequency(b));
-  const slots = shuffle(cells.map((_, i) => i)).sort(
+  const slots = ranked.sort(
     (a, b) => frequency(cells[b]) - frequency(cells[a]),
   );
   for (const index of slots) {
@@ -148,5 +171,8 @@ export function finishFlip<T>(
     const slots = remaining.length ? remaining : cells.map((_, i) => i);
     remaining = slots.filter((i) => i !== index);
   }
-  return { ...deck, cells, order, remaining };
+  const recent = completed
+    ? [index, ...(deck.recent ?? []).filter((i) => i !== index)].slice(0, 3)
+    : deck.recent;
+  return { ...deck, cells, order, remaining, recent };
 }

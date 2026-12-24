@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
+import { Expand } from "lucide-react";
 import BlurImage from "@/components/blur-image";
 import { keyToUrl } from "@/modules/s3/lib/key-to-url";
 
@@ -7,6 +8,9 @@ export interface TilePhoto {
   url: string;
   title: string;
   blurData: string;
+  width: number;
+  height: number;
+  isFavorite: boolean;
 }
 
 interface Props {
@@ -14,14 +18,15 @@ interface Props {
   incoming?: TilePhoto;
   size: number;
   single?: boolean;
+  duration: number;
+  slot: number;
+  onPreview: (
+    photo: TilePhoto,
+    target: HTMLButtonElement,
+    touch: boolean,
+  ) => void;
   onFinish: (completed: boolean) => void;
 }
-
-const flipTiming: KeyframeAnimationOptions = {
-  duration: 1200,
-  easing: "cubic-bezier(0.45, 0.05, 0.55, 0.95)",
-  fill: "forwards",
-};
 
 // The shared easing maps these offsets to angles, not elapsed milliseconds.
 const lightFrames = [
@@ -36,15 +41,19 @@ const lightFrames = [
   { offset: 1, opacity: 0 },
 ];
 
-export function ScreensaverTile({
+export const ScreensaverTile = memo(function ScreensaverTile({
   photo,
   incoming,
   size,
   single,
+  duration,
+  slot,
+  onPreview,
   onFinish,
 }: Props) {
   const card = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLImageElement>(null);
+  const touch = useRef(false);
 
   useLayoutEffect(() => {
     const node = card.current;
@@ -75,6 +84,11 @@ export function ScreensaverTile({
           return;
         }
 
+        const flipTiming: KeyframeAnimationOptions = {
+          duration,
+          easing: "cubic-bezier(0.45, 0.05, 0.55, 0.95)",
+          fill: "forwards",
+        };
         const rotation = node.animate(
           [
             { transform: "rotateY(0deg) scale(1)" },
@@ -101,7 +115,7 @@ export function ScreensaverTile({
       window.clearTimeout(timeout);
       for (const animation of animations) animation.cancel();
     };
-  }, [incoming, onFinish]);
+  }, [incoming, onFinish, duration, size]);
 
   return (
     <div
@@ -150,6 +164,26 @@ export function ScreensaverTile({
           </div>
         ))}
       </div>
+      <button
+        type="button"
+        data-slot-index={slot}
+        aria-label={`View ${photo.title || "photo"}`}
+        onPointerDown={(event) => {
+          touch.current = event.pointerType === "touch";
+        }}
+        onClick={(event) => {
+          onPreview(
+            photo,
+            event.currentTarget,
+            event.detail > 0 && touch.current,
+          );
+        }}
+        className="absolute inset-0 grid touch-manipulation place-items-center bg-black/15 text-white opacity-0 transition-opacity duration-180 group-data-[hover=true]/wall:hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none"
+      >
+        <span className="grid size-11 place-items-center rounded-full border border-white/25 bg-black/35 shadow-lg backdrop-blur-md">
+          <Expand size={19} />
+        </span>
+      </button>
     </div>
   );
-}
+});

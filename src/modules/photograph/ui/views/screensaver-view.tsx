@@ -1,234 +1,292 @@
 "use client";
 
-import { useTRPC } from "@/trpc/client";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
-  useState,
-  useEffect,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  Settings,
+  Shuffle,
+} from "lucide-react";
+import {
   useCallback,
+  useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
+  useState,
+  useSyncExternalStore,
 } from "react";
+import { useTRPC } from "@/trpc/client";
 import {
-  ScreensaverTile,
-  type TilePhoto,
-} from "../components/screensaver-tile";
-import { ScreensaverSettingsModal } from "@/modules/photograph/ui/components/screensaver-settings-modal";
-import { Button } from "@/components/ui/button";
-import { Settings, Maximize, Minimize } from "lucide-react";
-import {
-  createDeck,
-  finishFlip,
-  nextFlip,
-  resizeDeck,
-  type PhotoDeck,
-  type PhotoFlip,
-} from "../../lib/screensaver-deck";
-import { screensaverGrid } from "../../lib/screensaver-grid";
+  readSettings,
+  saveSettings,
+  type ScreensaverSettings,
+} from "../../lib/screensaver-settings";
+import { PhotoLightbox } from "../components/photo-lightbox";
+import { ScreensaverSettingsModal } from "../components/screensaver-settings-modal";
+import type { TilePhoto } from "../components/screensaver-tile";
+import { ScreensaverWall } from "../components/screensaver-wall";
 
-const FLIP_INTERVAL = 2000;
-
-interface Wall {
-  source: TilePhoto[];
-  deck: PhotoDeck<TilePhoto>;
-  grid: ReturnType<typeof screensaverGrid>;
+function subscribeVisibility(notify: () => void) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
 }
+
+const control =
+  "grid size-11 place-items-center rounded-full hover:bg-white/15 focus-visible:outline-2 disabled:opacity-35 [&_svg]:size-5";
 
 export const ScreensaverView = () => {
   const trpc = useTRPC();
-  const { data } = useSuspenseQuery(
-    trpc.discover.getScreensaverPhotos.queryOptions(),
-  );
-
-  const viewport = useRef<HTMLDivElement>(null);
-  const [wall, setWall] = useState<Wall | null>(null);
-  const deck = wall?.deck;
-  const [flip, setFlip] = useState<PhotoFlip<TilePhoto> | null>(null);
-  const [showControls, setShowControls] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [rows, setRows] = useState<number | null>(null);
-  const [flipInterval, setFlipInterval] = useState(FLIP_INTERVAL);
-  const [mouseTimeout, setMouseTimeout] = useState<NodeJS.Timeout | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  const fitWall = useEffectEvent((width: number, height: number) => {
-    if (!width || !height || !data.length) return;
-    const previous = wall?.source === data ? wall.deck : null;
-    const count =
-      previous?.order.length ?? new Set(data.map((photo) => photo.url)).size;
-    const grid = screensaverGrid(width, height, count, rows);
-    const next = previous
-      ? resizeDeck(previous, grid.columns, grid.rows)
-      : createDeck(data, grid.columns, grid.rows);
-    if (next !== previous) setFlip(null);
-    setWall((current) =>
-      next === previous && current
-        ? { ...current, grid }
-        : { source: data, grid, deck: next },
-    );
+  const { data } = useSuspenseQuery({
+    ...trpc.discover.getScreensaverPhotos.queryOptions(),
+    refetchOnWindowFocus: false,
   });
-
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => {
-      fitWall(element.clientWidth, element.clientHeight);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [data, rows]);
-
-  const flipRandomCell = useEffectEvent(() => {
-    if (flip || document.hidden || !deck) return;
-    setFlip(nextFlip(deck));
-  });
-
-  const handleFinish = useCallback(
-    (completed: boolean) => {
-      if (flip) {
-        setWall((current) => {
-          if (!current || current.deck !== deck) return current;
-          return {
-            ...current,
-            deck: finishFlip(current.deck, flip, completed),
-          };
-        });
-      }
-      setFlip(null);
-    },
-    [deck, flip],
+  const visible = useSyncExternalStore<boolean | null>(
+    subscribeVisibility,
+    () => !document.hidden,
+    () => null,
   );
+  if (visible === null) return <div className="fixed inset-0 bg-black" />;
+  return <Player data={data} visible={visible} />;
+};
 
-  const canFlip = data.length > 1 && !!deck && deck.order.length > 1;
-  useEffect(() => {
-    if (!canFlip) return;
-    const interval = window.setInterval(
-      () => flipRandomCell(),
-      Math.max(500, flipInterval),
-    );
-    return () => window.clearInterval(interval);
-  }, [canFlip, flipInterval]);
+function Player({ data, visible }: { data: TilePhoto[]; visible: boolean }) {
+  const [settings, setSettings] = useState(readSettings);
+  const [paused, setPaused] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [preview, setPreview] = useState<TilePhoto | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [round, setRound] = useState(0);
+  const [controls, setControls] = useState(false);
+  const [mouse, setMouse] = useState(false);
+  const timer = useRef(0);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(
+    () => !!document.fullscreenElement,
+  );
+  const [canFullscreen, setCanFullscreen] = useState(
+    () => !!document.fullscreenEnabled,
+  );
+  const photos = useMemo(
+    () => (settings.favorites ? data.filter((p) => p.isFavorite) : data),
+    [data, settings.favorites],
+  );
+  const canFlip = useMemo(
+    () => new Set(photos.map((p) => p.url)).size > 1,
+    [photos],
+  );
+  const overlay = editing || !!preview;
+  const pinned = useRef(false);
+  const lastActivity = useRef(0);
 
-  useEffect(() => {
-    const handleMouseMove = () => {
-      setShowControls(true);
-
-      if (mouseTimeout) {
-        clearTimeout(mouseTimeout);
+  const reveal = useCallback(() => {
+    setControls(true);
+    lastActivity.current = performance.now();
+    if (timer.current) return;
+    function hideWhenIdle() {
+      const remaining = 2500 - (performance.now() - lastActivity.current);
+      if (remaining > 0) {
+        timer.current = window.setTimeout(hideWhenIdle, remaining);
+        return;
       }
-
-      const timeout = setTimeout(() => {
-        setShowControls(false);
-      }, 3000);
-
-      setMouseTimeout(timeout);
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      if (mouseTimeout) {
-        clearTimeout(mouseTimeout);
-      }
-    };
-  }, [mouseTimeout]);
-
-  const handleApply = (newRows: number | null, newFlipInterval: number) => {
-    setRows(newRows);
-    setFlipInterval(newFlipInterval);
-    setShowModal(false);
-  };
-
-  const toggleFullscreen = async () => {
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen();
-      setIsFullscreen(true);
-    } else {
-      await document.exitFullscreen();
-      setIsFullscreen(false);
+      timer.current = 0;
+      if (!pinned.current && !toolbar.current?.querySelector(":focus-visible"))
+        setControls(false);
     }
-  };
-
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-    };
-
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () =>
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    timer.current = window.setTimeout(hideWhenIdle, 2500);
   }, []);
 
-  if (!data.length) {
-    return (
-      <div className="fixed inset-0 grid place-items-center bg-black text-sm text-white/60">
-        No public photos yet
-      </div>
-    );
+  const openPhoto = useCallback(
+    (photo: TilePhoto, target: HTMLButtonElement, touch: boolean) => {
+      const firstTap = touch && toolbar.current?.dataset.visible !== "true";
+      reveal();
+      if (firstTap) return;
+      trigger.current = target;
+      setPreview(photo);
+    },
+    [reveal],
+  );
+
+  async function toggleFullscreen() {
+    if (!canFullscreen) return;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      setCanFullscreen(false);
+    }
   }
-  const single = wall?.grid.rows === 1;
+
+  const shortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      overlay ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    )
+      return;
+    switch (event.key.toLowerCase()) {
+      case " ":
+        if (
+          event.target instanceof HTMLButtonElement &&
+          event.target.matches(":focus-visible")
+        )
+          return;
+        if (canFlip) setPaused((value) => !value);
+        break;
+      case "r":
+        if (canFlip) setRound((value) => value + 1);
+        break;
+      case "s":
+        setEditing(true);
+        break;
+      case "f":
+        void toggleFullscreen();
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    reveal();
+  });
+
+  useEffect(() => {
+    const sync = () => setFullscreen(!!document.fullscreenElement);
+    const key = (event: KeyboardEvent) => shortcut(event);
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("keydown", key);
+    return () => {
+      window.clearTimeout(timer.current);
+      timer.current = 0;
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("keydown", key);
+    };
+  }, []);
+
+  function apply(next: ScreensaverSettings) {
+    if (next.avoidDuplicates !== settings.avoidDuplicates)
+      setRound((r) => r + 1);
+    setSettings(next);
+    saveSettings(next);
+    setEditing(false);
+    reveal();
+  }
 
   return (
     <div
-      ref={viewport}
-      className="fixed inset-0 flex h-dvh items-center justify-center overflow-hidden bg-black"
+      className={`group/wall fixed inset-0 h-dvh overflow-hidden bg-black text-white select-none ${controls || overlay ? "" : "cursor-none"}`}
+      data-hover={controls && mouse && settings.hover && !overlay}
+      onPointerMove={(event) => {
+        if (overlay || event.pointerType !== "mouse") return;
+        if (!mouse) setMouse(true);
+        reveal();
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === "touch") setMouse(false);
+      }}
     >
-      {showControls && (
-        <div className="fixed top-8 right-8 z-50 flex gap-2">
-          <Button
-            variant="outline"
-            size="icon"
+      <div
+        ref={toolbar}
+        role="group"
+        aria-label="Screensaver controls"
+        data-visible={controls}
+        onFocus={reveal}
+        onBlur={reveal}
+        onClick={reveal}
+        onPointerEnter={(event) => {
+          pinned.current = event.pointerType === "mouse";
+        }}
+        onPointerLeave={() => {
+          pinned.current = false;
+          reveal();
+        }}
+        className={`absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border border-white/15 bg-neutral-900/70 p-1 shadow-2xl backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-200 motion-reduce:transition-none ${controls ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      >
+        <button
+          className={control}
+          disabled={!canFlip}
+          title={paused ? "Play (Space)" : "Pause (Space)"}
+          onClick={() => setPaused(!paused)}
+        >
+          {paused ? <Play /> : <Pause />}
+        </button>
+        <button
+          className={control}
+          disabled={!canFlip}
+          title="Shuffle (R)"
+          onClick={() => setRound(round + 1)}
+        >
+          <Shuffle />
+        </button>
+        <span className="mx-1 h-5 w-px bg-white/20" />
+        <button
+          className={control}
+          title="Settings (S)"
+          onClick={() => setEditing(true)}
+        >
+          <Settings />
+        </button>
+        {canFullscreen && (
+          <button
+            className={control}
+            title={fullscreen ? "Exit fullscreen (F)" : "Enter fullscreen (F)"}
             onClick={toggleFullscreen}
-            title={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
           >
-            {isFullscreen ? <Minimize /> : <Maximize />}
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setShowModal(true)}
-            title="Settings"
-          >
-            <Settings />
-          </Button>
+            {fullscreen ? <Minimize /> : <Maximize />}
+          </button>
+        )}
+      </div>
+      {photos.length ? (
+        <ScreensaverWall
+          key={round}
+          photos={photos}
+          playing={visible && !paused && !overlay}
+          settings={settings}
+          onPreview={openPhoto}
+        />
+      ) : (
+        <div
+          className="grid h-full place-content-center gap-4 text-center text-sm text-white/65"
+          onPointerDown={reveal}
+        >
+          {data.length
+            ? "No favorites in this collection"
+            : "No public photos yet"}
+          {data.length > 0 && (
+            <button
+              className="rounded-full bg-white/15 px-4 py-2 text-white"
+              onClick={() => apply({ ...settings, favorites: false })}
+            >
+              Show all photos
+            </button>
+          )}
         </div>
       )}
-
-      {showModal && wall && (
+      {editing && (
         <ScreensaverSettingsModal
-          rows={rows}
-          autoRows={wall.grid.autoRows}
-          flipInterval={flipInterval}
-          onClose={() => setShowModal(false)}
-          onApply={handleApply}
+          settings={settings}
+          photos={data}
+          onClose={() => {
+            setEditing(false);
+            reveal();
+          }}
+          onApply={apply}
         />
       )}
-
-      {wall && deck && (
-        <div
-          className="relative grid shrink-0"
-          style={{
-            gridTemplateColumns: single
-              ? "100vw"
-              : `repeat(${deck.columns}, ${wall.grid.size}px)`,
-            gridTemplateRows: single
-              ? "100dvh"
-              : `repeat(${wall.grid.rows}, ${wall.grid.size}px)`,
+      {preview && (
+        <PhotoLightbox
+          trigger={trigger}
+          photo={preview}
+          onClose={() => {
+            setPreview(null);
+            reveal();
           }}
-        >
-          {deck.cells.map((photo, index) => (
-            <ScreensaverTile
-              key={`${Math.floor(index / deck.columns)}:${index % deck.columns}`}
-              size={wall.grid.size}
-              single={single}
-              photo={photo}
-              incoming={flip?.index === index ? flip.photo : undefined}
-              onFinish={handleFinish}
-            />
-          ))}
-        </div>
+        />
       )}
     </div>
   );
-};
+}

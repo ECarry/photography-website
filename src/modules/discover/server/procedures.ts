@@ -1,21 +1,34 @@
 import { z } from "zod";
 import { createTRPCRouter, publicProcedure } from "@/trpc/init";
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  lte,
-  or,
-} from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { db } from "@/db";
 import { photos } from "@/db/schema";
+import { CACHE_TAGS, createCachedQuery } from "@/lib/cache";
 import {
   capDiscoverMapPoints,
   DISCOVER_DETAILS_PAGE_SIZE,
   DISCOVER_MAP_POINT_LIMIT,
 } from "@/modules/discover/lib/photo-payload";
+
+const getScreensaverPhotosCached = createCachedQuery(
+  async () =>
+    db
+      .select({
+        id: photos.id,
+        url: photos.url,
+        title: photos.title,
+        blurData: photos.blurData,
+        width: photos.width,
+        height: photos.height,
+        isFavorite: photos.isFavorite,
+      })
+      .from(photos)
+      .where(eq(photos.visibility, "public"))
+      .orderBy(desc(photos.updatedAt), desc(photos.id))
+      .limit(DISCOVER_MAP_POINT_LIMIT),
+  ["discover.getScreensaverPhotos.v1"],
+  { tags: [CACHE_TAGS.photos] },
+);
 
 const discoverBoundsSchema = z
   .object({
@@ -72,26 +85,13 @@ export const discoverRouter = createTRPCRouter({
 
       return capDiscoverMapPoints(rows);
     }),
-  getScreensaverPhotos: publicProcedure.query(({ ctx }) =>
-    ctx.db
-      .select({
-        id: photos.id,
-        url: photos.url,
-        title: photos.title,
-        blurData: photos.blurData,
-      })
-      .from(photos)
-      .where(eq(photos.visibility, "public"))
-      .orderBy(desc(photos.updatedAt))
-      .limit(DISCOVER_MAP_POINT_LIMIT),
+  getScreensaverPhotos: publicProcedure.query(() =>
+    getScreensaverPhotosCached(),
   ),
   getPhotosByIds: publicProcedure
     .input(
       z.object({
-        ids: z
-          .array(z.uuid())
-          .min(1)
-          .max(DISCOVER_DETAILS_PAGE_SIZE),
+        ids: z.array(z.uuid()).min(1).max(DISCOVER_DETAILS_PAGE_SIZE),
       }),
     )
     .query(async ({ ctx, input }) =>
@@ -107,10 +107,7 @@ export const discoverRouter = createTRPCRouter({
         })
         .from(photos)
         .where(
-          and(
-            inArray(photos.id, input.ids),
-            eq(photos.visibility, "public"),
-          ),
+          and(inArray(photos.id, input.ids), eq(photos.visibility, "public")),
         ),
     ),
 });
